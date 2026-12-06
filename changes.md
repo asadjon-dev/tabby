@@ -2,6 +2,186 @@
 
 Newest first. Each entry says what changed, in which files, and why.
 
+## 2026-12-06 - Toast accessibility tree checked
+
+**Asked for:** check the accessibility tree of the notes in the real extension page and confirm the support note announces its title and message, not its buttons.
+
+**Checked** - real extension page, Chromium 142: Playwright's ARIA snapshot plus Chromium's full accessibility tree over CDP, with a success, an error and the support note on screen.
+- Support note: one `status` node with `live: polite`, `atomic: true` and `relevant: additions text`, whose only contents are `Support Tabby` and the message. `Support me`, `Never show this` and `Dismiss` are separate buttons outside it.
+- Success note: the same shape on `status`. Error note: `alert` with `live: assertive`, text only.
+- No button is a descendant of any note's live region.
+
+**Not changed** - nothing in the notes read wrong. Two other live regions on the page do the thing this change removed: `#welcomeHint` (`role="status"`, "Make this tab yours") contains its `Got it` button, and `#moveBanner` (`role="status"`) contains `Finish moving`, so a screen reader hears a control as part of the message. They are outside this change and left as they were.
+
+## 2026-12-06 - One flag behind the switch and the note
+
+**Asked for:** a review of the support-note switch and the live-region split, simplifying what is not needed and making sure the switch, the stored flag and "Never show this" can never disagree.
+
+**Found:** the flag was written to `chrome.storage.local` with a localStorage fallback, read back through an async function that preferred the chrome area. Two stores, one async read and an optimistic `checked` attribute meant the switch and the flag could be read at different times, and a `false` write left a key behind that the fallback path never cleared. The switch also left a visible note on screen after being turned off. Those lines in the entry below about `chrome.storage.local` are superseded by this one.
+
+**newtab.js**
+- The preference is one synchronous `localStorage` key, like every other setting in the app: `supportMuted()` is a plain read, and `setSupportMuted(muted)` is the only writer. No chrome area, no fallback, no async, so there is no window in which the two disagree.
+- `setSupportMuted()` reads the flag back after writing and drives the switch from the result, so a failed write (full storage) reverts the switch instead of leaving it showing a choice the note will not follow.
+- Muting also dismisses a support note already on screen, through the `dismissToast` hook the stack eviction uses.
+- The switch is filled in synchronously at startup instead of through a promise, and the existing cross-tab `storage` listener now carries the key, so a change in one tab moves the switch in the others.
+
+**Kept as they are:** the `.toast-text` split (a `status`/`alert` region on the words only, with actions and close outside) and the one-frame delay before the text lands, because the empty region has to be attached before its content for the announcement to be reliable. The two-action builder and the structural `.toast-body` are small and clear enough to leave.
+
+**Checked** - real extension page, Chromium 142:
+- Fresh: no flag, switch on, note shown. "Never show this": flag `1`, switch off, note gone.
+- Two tabs open: turning the switch on in one moved the other's switch to on within 500 ms.
+- With a note on screen, switching off removed it in the same click.
+- Reload while off: no note. Full browser restart: flag still `1`, switch off, no note. Switch on and reload: note back.
+- `chrome.storage.local` never held the key, so there is only one place it can live.
+- Forcing `localStorage.setItem` to throw: the flag stayed absent, the switch returned to on and the usual storage error toast appeared; retrying with storage working wrote `1` and turned the switch off.
+- `node --check newtab.js` passes.
+
+**Not exercised:** no screen reader, and the switch was not driven from the keyboard (space/enter on the hidden checkbox) beyond Playwright's click.
+
+## 2026-12-06 - The support note can be switched back on
+
+**Asked for:** a quiet switch in Settings that brings the Support Tabby note back after "Never show this", since that choice could not be undone, and move the toast buttons out of the live region so a screen reader does not read them as part of the note.
+
+**newtab.html**
+- A `Show support note` row in the Interface card (`#supportNoteToggle`), built from the same `.settings-field.settings-switch-field` as Show site icons and Auto-hide corner buttons, with its explanation in `data-tooltip`. It starts checked, so the switch does not flash off while the stored flag is read.
+- `#toastStack` drops `aria-live="polite"` and `aria-atomic="false"`; the announcement now belongs to the words alone.
+
+**newtab.js**
+- `muteSupport()` became `setSupportMuted(muted)`, which writes the same `tabby-support-muted` flag and keeps the Settings switch in step, so "Never show this" turns the switch off while you are looking at the page.
+- The switch writes the flag the other way and, when turned on, clears `tabby-support-seen` from `chrome.storage.session` (localStorage fallback), so the next new tab shows the note again rather than waiting for the browser to restart.
+- Each toast now carries a `.toast-text` wrapper with `role="status"` (or `alert` for errors) holding only the title and message; the action buttons and the close sit outside it. The card no longer sets a role of its own.
+- The text lands one frame after the empty live region is attached, which is what makes an announcement reliable; the card is still at opacity 0 until that same frame.
+
+**i18n.js** - `Show support note` and its tooltip in all seven languages.
+
+**Checked** - in the real extension page (Chromium 142, `chrome://newtab`):
+- The switch is there at 40x54 in line with the other two rows, labelled `Show support note`, tooltip intact, checked with no stored flag.
+- Clicking `Never show this` in the note set the switch to off and the flag to `true`; a reload left 0 support notes. Clicking the switch on cleared the flag to `false` and the next load showed the note again. Russian renders `Показывать напоминание о поддержке`.
+- `#toastStack` has no `aria-live`; the success, error and support cards expose `role="status"`, `role="alert"` and `role="status"` on their text, and `closest('[role="status"],[role="alert"],[aria-live]')` from both `.toast-actions` and `.toast-close` is null in all three.
+- No page or console errors.
+
+**Not exercised:** no screen reader was run, so the announcement itself is unverified; Firefox was not tried.
+
+## 2026-12-06 - Notifications unslopped, with a "Never show this" opt-out
+
+**Asked for:** rework the notifications with the unslop skill, and put a "Never show this" option next to the Support me button in the support note.
+
+**Direction:** a card left on the sill. Tabby is a new tab you look at all day, so a note is quiet paper on the window ramp, sized like a widget rather than a banner; the wallpaper keeps the colour. Character: quiet, practical, a little warm.
+
+**Audit (signs found in the toasts):** three different hue stripes down the left edge of every card, plus a fourth colour per icon and a coloured icon wash, so the chrome was doing the colour work; the `×` typed as text instead of the project's line icons; icon strokes at 2, 2.2 and 2.4 in one stack; padding 11/11/12, gaps 10 and a 30px button off the 4px grid; title at 12.5px/600 against a 12px body, so size and weight both tried to be the hierarchy; a 40px black drop shadow under a card that sits on the neutral ramp; no visible keyboard focus on the action, close or new opt-out; "A new Tabby is out" and "See the update" said the version twice without naming it, and the support line carried a vague "if it makes your new tab nicer".
+
+**newtab.css**
+- The coloured left stripe is gone; every toast is a 1px `--tabby-line` hairline on the window surface, one radius, one padding (12) and one gap (12), and the shadow is a softer 28px one.
+- The icon tile is the raised window step with an inset hairline and a 10px radius, so it reads like a small widget card; it is the only place a result colour appears, and only success, error and support get one (the news icon stays dim).
+- One icon size and stroke for the whole stack (16px, 1.5).
+- Title 13px/500 and body 12px, so hierarchy comes from size and colour instead of weight; the action is 32px tall at 500 and the new opt-out is a quiet 32px text button with a hover surface.
+- A 2px accent focus ring at 2px offset on the action, the opt-out and the close.
+- The paper ramp takes deeper shades of the same result colours (`#2f7a3d`, `#b3352f`) and a softer 18px shadow, keyed off the existing `data-window-ramp` attribute: on `#eae6df` the toned greens measured 1.78:1, under the 3:1 a graphic needs.
+
+**newtab.js**
+- `TOAST_ICONS` gains a `close` line icon and every glyph is 1.5 stroke; the close button renders that SVG instead of `×`.
+- `notify({ ..., secondaryAction })` takes a quiet second control beside the primary action and builds a `.toast-actions` row only when one exists.
+- Copy: the news note is "Update available" / "Version X is out. You are on Y." with a "Get the update" action, and the support line is "Tabby is free and has no ads. A tip keeps it going."
+- The support note gets `Never show this`, which writes `tabby-support-muted` to `chrome.storage.local` (localStorage fallback) so it stays off across sessions and browser restarts; `offerSupport()` checks that flag before the once-per-session check.
+- The countdown pauses while the pointer is on the card or a control in it has focus, and resumes with the time that was left, so the note cannot disappear under the cursor or the Tab key. Pointer enter/leave and focus in/out drive it; focus moving inside the card keeps it held.
+- The three-toast cap now cancels the countdown of the card it drops (`card.dismissToast`) instead of leaving a 15 s timer on a detached node, and the unused `noticeTimer` left from the old bottom bar is gone.
+
+**Checked** - `node --check newtab.js`; then the real extension unpacked in Chromium 142 through Playwright (`--load-extension`, `chrome://newtab` resolved to `chrome-extension://mdgaigfmojkghbakcfebjkajdkcelinm/newtab.html`, manifest "Tabby — New Tab Backgrounds" 1.5.3). On that page:
+- All four kinds render on one ramp: card `rgb(31,35,31)` with a `rgba(255,255,255,0.09)` hairline at 1px, icon tile `rgb(49,48,44)` with a 10px radius, title 13px/500, message 12px, close a 16px SVG at 1.5 stroke with no text character, and no coloured left edge anywhere. Heights came out 63, 80 and 105 for success, error and news, all 340 wide.
+- The support note carries both buttons on one baseline (y 737): "Support me" at 91x32 filled `rgb(137,164,130)` with dark ink, "Never show this" at 100x32 with no fill, in dim text.
+- Clicking "Never show this" dismisses the note and writes `tabby-support-muted: true`; with `chrome.storage.session` cleared it stays away on reload, and after the browser was closed and relaunched it was still absent from a fresh session while the flag read `true`. Removing the flag brought the note back, so the opt-out is the only thing suppressing it.
+- A light custom panel (`#f4f2ee` panel, `#e3ded6` buttons, `#b08a5a` accent) flips `data-window-ramp` to `light`: card `rgb(247,245,241)`, ink `rgb(27,26,23)` at 15.98:1, message 7.55:1, success icon 4.25:1, error icon 4.87:1, support icon 6.59:1, action text 5.12:1, opt-out 7.55:1.
+- No page errors or console errors in any run.
+- Timer, in the real page: the 15 s support note was still there after 16 s of hovering and still there 1.2 s after the pointer left; a toast given 0.8 s held at 1.6 s while hovered and was gone 1.1 s after leaving; the same with a focused `Never show this`, which cleared 1.1 s after blur. A fourth toast left three cards with the oldest dropped.
+
+**Not exercised:** the focus rings were written but not tabbed through, reduced motion was not switched on, and success and error were raised by calling `notify()` on the real page rather than by uploading a file.
+
+## 2026-11-16 - The window ramp follows the theme
+
+**Asked for:** switch through every built-in theme and a custom panel and button colour, confirm both windows still read as one product with readable text, and fix a light panel colour fighting the dark window surface.
+
+**newtab.js**
+- `syncWindowTokens()` now derives the window ramp instead of leaving it to a fixed `color-mix`. It reads the resolved `--tabby-ui-background`, `--tabby-button-bg` and `--tabby-accent`, measures the panel's luminance and picks the charcoal ramp below 0.22 and a paper ramp above it, so a light panel colour gets a paper window with dark ink instead of a mid-grey surface under `#eeebe6`.
+- Within a ramp the surface is walked toward the ramp's film until it sits in a band its ink can read, and the raised step is the neutral step tinted 12% by the button colour and then clamped back into that band, so a near-white Button color on a dark panel only tints the step.
+- Dim and muted are nudged toward the ramp's extreme until they clear 5:1 and 4.6:1 against both the window and its raised step, so no theme or custom colour can swallow the secondary text.
+- `--tabby-window-sheen`, `--tabby-window-hover`, `--tabby-window-ring` and `--tabby-window-accent-light` are set per mode: paper gets darker hovers and a darkened focus accent instead of the pale `#afc1aa`.
+- Called from the accent, panel and button handlers at startup and on every custom colour change (the path the theme picker takes too), and from the cross-tab `storage` listener.
+
+**newtab.css**
+- The window selector list also maps `--tabby-accent-light` to `--tabby-window-accent-light`, so focus rings and the active tab icon stay legible on paper without changing the page.
+- The hardcoded white alphas inside the windows became tokens: the swatch and Add site hovers, the chip inset ring and the active tab's top highlight.
+- The drawer's tab hover no longer paints `rgba(255,255,255,0.035)`, which was invisible on paper.
+
+**Checked** - real extension, unpacked, Chromium 157: all nine built-in themes (stone, lavender, pumpkin, winter, autumn, honeycomb, salt, golden, forest) plus custom paper (`#f4f2ee` / `#e3ded6`), a near-white button on charcoal (`#f5f5f5`), mid grey (`#8a8a8a`) and white with black. In every case the drawer and the editor compute to the same surface and the same raised step, and every measured pair clears 4.5:1: the lowest is 4.68 (empty-field placeholder on the charcoal step), paper starts at 5.57, and titles run 10-17:1. Paper flips the ramp (surface `rgb(247,245,241)`, ink `rgb(27,26,23)`, focus accent `rgb(71,79,65)`); mid grey lands on `rgb(200,199,196)` with dim `rgb(76,71,64)` at 5.5:1.
+
+**Not exercised:** Firefox, and the sub-200ms colour transition (mid-flight it still reads as the previous ramp).
+
+## 2026-11-15 - Wave speed joins the slider family
+
+**Asked for:** make the Wave speed slider look like Background opacity, or redesign both.
+
+**newtab.css**
+- One shared slider block now drives `#waterSpeed` and the editor's opacity and blur: a 4px neutral track (`--tabby-window-ink` at 16%), a 14px thumb filled with the accent, ringed in the window surface with a 1px accent halo, and a focus outline at 4px offset.
+- Wave speed drops the `.range-field` idiom that `enhanceRangeInput` gives every range input: the gradient fill from `--range-fill`, the drag bubble and the hover/active thumb scaling are neutralised, so the value is read once, in the row.
+- Its label is 12.5px dim and its value uses the same ink and tabular figures as the editor's readouts.
+
+**Checked** - real extension page: both inputs compute to the same track `color(srgb .933 .921 .901 / .16)`, 4px tall with a 999px radius; label `rgb(169,163,154)` at 12.5px and value `rgb(238,235,230)` at 12px/500 on both; 4x zoomed captures of the two tracks match; a real pointer drag moved the water slider to 1.15 and updated its readout and `tabby-water-speed`.
+
+**Not exercised:** keyboard arrows on the slider, and Firefox's `::-moz-range-track`.
+
+## 2026-11-15 - One quiet ramp for both windows
+
+**Asked for:** the neutral editor and the green settings drawer read as two different products; pick a direction and make them match.
+
+**Decision:** the neutral charcoal wins. Chrome stays neutral and the theme shows up in the accent, so a drawer that reads green makes every control look tinted. The editor's ramp became the shared window chrome, not the other way round.
+
+**newtab.css**
+- `:root` gains the shared ramp: `--tabby-window-bg` (theme panel colour pulled 55% toward `#1d1c1a`), `--tabby-window-raised` (theme button colour at 12% over `#2b2a27`, so the Button color control still nudges it), the hairline trio, ink, dim and muted.
+- `.wallpaper-panel`, `.widget-editor-slot`, `dialog`, `.color-pop`, `.glide-select__menu`, `.glide-select__trigger`, `.bookmarks-dropdown`, `.shortcut-dialog`, `.toast` and `.move-banner` re-point `--tabby-ui-background`, `--tabby-button-bg`, `--tabby-line`, `--tabby-edge`, `--tabby-edge-soft`, `--tabby-text` and `--tabby-text-dim` at that ramp, so every surface that opens from either window matches.
+- The drawer loses its tone gradient and sits on one flat surface; its active tab is a raised step with a top highlight and the sage icon; cards, rows, notes and the upload drop sit on the raised step; the upload tile and icon lost their accent wash.
+- The editor's `--we-*` names now alias the shared tokens, so there is one source of truth.
+- The page backdrop and the widget cards keep the theme's own colour: the wallpaper is scenery, not chrome.
+
+**Checked** - in the real extension page (Chromium 157, unpacked, `chrome://newtab`): both windows compute to the same background `rgb(31,35,30)` and the same raised step `rgb(49,50,45)`; the Add widget dialog and the colour popover open on that same window surface; the Background, Widgets and Settings tabs, the privacy note and the backup card were inspected at 1280 wide. The page backdrop stayed `rgb(34,43,36)`, and the theme colour chips still show their real values.
+
+**Not exercised:** theme switching while both windows are open, and the water slider accent fill on a non-Stone theme.
+
+## 2026-11-15 - Unslop pass on the Edit Favorites window
+
+**Asked for:** redesign the widget editor window with the unslop skill.
+
+**Direction:** a stone sill by a window. The window stops reading green: its surfaces are the theme colour pulled toward a warm neutral, sage is left for the focus ring, the slider thumb and one 24px tick on the section rule. The colour fields show a real chip and the hex, so the one place with colour is the thing the setting is about.
+
+**Audit (signs found in the window):** solid green input fills on every field; nine identical green bars of empty slots; a #ff6b81 trash icon on all nine rows at once; slider thumb outside the palette; labels 12px in one weight with no hierarchy; colour fields stacked as two full-width swatches; hairline sections missing between the appearance controls; the close button scrolls away with the list; a fullwidth "＋" glyph used as the Add site icon.
+
+**newtab.js** - the two colour fields are wrapped in `.widget-color-row` rows so the label and the chip share one line; `addSite` uses an inline plus icon instead of the fullwidth character; the URL field is `spellcheck="false"`.
+
+**newtab.css** - new end-of-file layer scoped to `.widget-editor-slot` with its own warm neutral ramp (`--we-*`), a sticky header, a receding empty slot (`:placeholder-shown` plus `:has()`), the original trash icon and its red hover left as they were, custom range tracks, compact colour rows, hairline switch rows and radii 8/10 inside the 18px panel.
+
+**Not changed:** the settings panel and the widget cards, the field order, the auto-save behaviour and every string except the Add site icon.
+
+**Checked** - in Chromium 157 with the unpacked extension loaded and the real `chrome://newtab` override, on a fresh profile with no stubs: added a Favorites widget through the dialog, opened the window, and measured it at 340 and at its 320 minimum.
+
+- The colour popovers open from both new rows and stay inside the viewport; picking a preset writes through to the chip, to storage and to the widget card.
+- The trash keeps its original red at rest and the red tint and border on hover.
+- A typed name and URL save 400 ms later, the address is normalised to `https://chat.openai.com/`, and the stored shortcut plus the card link survive a reload.
+- At 320 there is no horizontal overflow and no clipped child; the header stays put while the list scrolls; the sliders, colour rows and switch rows all fit the 260px content width the scrollbar leaves.
+
+**Fixed during the check:** a focused field drew a sage 3px ring on top of the app’s 2px focus outline, so the extra ring is gone; focus is now the sage border plus the app’s single outline.
+
+**Not exercised:** deleting a row, the Reset text color action and the outline/scale switches beyond their rendering. No page exceptions; the only console error is the existing GitHub release-check 404.
+
+
+## 2026-11-14 - Put the move control in the corner button row
+
+**Asked for:** move the resize icon in front of the other corner buttons, on one line.
+
+**newtab.html** - the move/resize control now lives first inside `.quick-controls`, before privacy and settings.
+
+**newtab.css** - removed its separate fixed bottom-left placement; it shares the 46px circular control style and the row's 8px gaps, and the narrow-screen rule only moves the row.
+
+**Checked** - in the browser the three buttons share one baseline with 8px gaps and the move control is first; move mode still toggles its pressed state and opens the banner, the banner does not overlap the row, and there are no console errors.
+
 ## 2026-11-14 - Move the timer session icon beside its label
 
 **Asked for:** remove the eye icon above the timer or find it a more natural place.

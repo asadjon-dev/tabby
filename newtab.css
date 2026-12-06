@@ -2,16 +2,16 @@
 :root {
   color-scheme: dark;
   --tabby-font: Arial, sans-serif;
-  --tabby-accent: #a5a58d;
-  --tabby-accent-light: #c2c2b2;
-  --tabby-accent-muted: #b5b5a2;
-  --tabby-accent-border: #7d7d6b;
-  --tabby-accent-deep: #747463;
-  --tabby-accent-dark: #666657;
+  --tabby-accent: #89a482;
+  --tabby-accent-light: #afc1aa;
+  --tabby-accent-muted: #9eb499;
+  --tabby-accent-border: #687d63;
+  --tabby-accent-deep: #60735b;
+  --tabby-accent-dark: #556651;
   --tabby-accent-ink: #1b2030;
-  --tabby-ui-background: #1e1d1a;
-  --tabby-widget-accent: #a5a58d;
-  --tabby-button-bg: #34322e;
+  --tabby-ui-background: #222b24;
+  --tabby-widget-accent: #89a482;
+  --tabby-button-bg: #5c7057;
   --tabby-edge: color-mix(in srgb, var(--tabby-accent) 30%, var(--tabby-button-bg));
   --tabby-edge-soft: color-mix(in srgb, var(--tabby-accent) 18%, var(--tabby-ui-background));
 }
@@ -506,14 +506,9 @@ body:has(.widget-editor-slot:not(:empty)) .quick-controls {
   opacity: 0;
   pointer-events: none;
 }
-.move-mode-button {
-  position: fixed;
-  left: 26px;
-  bottom: 24px;
-  z-index: 5;
-}
 .move-mode-button,
 .settings-button {
+  position: relative;
   display: grid;
   width: 46px;
   height: 46px;
@@ -998,31 +993,30 @@ body:has(.widget-editor-slot:not(:empty)) .quick-controls {
   transform: rotate(180deg);
 }
 .glide-select__menu {
-  position: absolute;
-  z-index: 20;
-  top: calc(100% + 7px);
-  left: 0;
+  --gs-surface: var(--tabby-button-bg);
+  --gs-highlight: color-mix(in srgb, var(--tabby-accent) 24%, var(--tabby-button-bg));
+  --gs-text: #f3f5fa;
+  --gs-accent: var(--tabby-accent-light);
+  position: fixed;
+  inset: auto;
+  z-index: 80;
   display: grid;
-  width: max(100%, var(--gs-menu-width, 176px));
+  width: var(--gs-menu-width, 176px);
   max-height: min(240px, 45vh);
   gap: 2px;
+  margin: 0;
   overflow-y: auto;
   padding: 8px;
   border: 1px solid var(--tabby-edge);
   border-radius: 12px;
   background: var(--gs-surface);
+  color: var(--gs-text);
   box-shadow: 0 16px 34px rgba(0, 0, 0, 0.42);
   transform-origin: top left;
   animation: glide-menu-in 0.2s cubic-bezier(.2,.8,.2,1) both;
 }
 .glide-select__menu[data-side="top"] {
-  top: auto;
-  bottom: calc(100% + 7px);
   transform-origin: bottom left;
-}
-.glide-select__menu[data-align="right"] {
-  right: 0;
-  left: auto;
 }
 .glide-select__menu[hidden] {
   display: none;
@@ -1040,7 +1034,7 @@ body:has(.widget-editor-slot:not(:empty)) .quick-controls {
   transform: translateY(0);
   transition: transform 0.2s cubic-bezier(.2,.8,.2,1), opacity 0.2s;
 }
-.glide-select[data-open="true"] .glide-select__glide {
+.glide-select__menu[data-state="open"] .glide-select__glide {
   opacity: 1;
 }
 .glide-select__option {
@@ -1096,10 +1090,6 @@ body:has(.widget-editor-slot:not(:empty)) .quick-controls {
   font-size: 12px;
 }
 @media (max-width: 700px) {
-  .move-mode-button {
-    left: 16px;
-    bottom: 16px;
-  }
   .quick-controls {
     right: 16px;
     bottom: 16px;
@@ -1273,7 +1263,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 
 
 /* ---------- Auto-hide corner buttons ---------- */
-.settings-button { position: relative; }
 .autohide-controls .settings-button,
 .autohide-controls .move-mode-button {
   opacity: 0;
@@ -1788,6 +1777,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .panel-close:focus-visible, .welcome-hint button:focus-visible, .move-banner button:focus-visible { outline: 2px solid var(--tabby-accent); outline-offset: 2px; }
 .welcome-hint { position: fixed; right: 26px; bottom: 84px; z-index: 5; display: grid; gap: 8px; width: min(280px, calc(100vw - 52px)); padding: 16px 16px; border: 1px solid var(--tabby-accent); border-radius: var(--tabby-radius-md); background: var(--tabby-ui-background); color: var(--tabby-text); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4); font-family: var(--tabby-font); }
 .welcome-hint[hidden], .move-banner[hidden] { display: none; }
+/* The only live region in the card is the words, so its Got it button is not
+   announced as part of the message. The wrapper keeps the same 8px rhythm. */
+.welcome-hint-text { display: grid; gap: 8px; }
 .welcome-hint p { margin: 0; color: var(--tabby-text-dim); font-size: 13px; line-height: 1.45; }
 .welcome-hint button { min-height: 40px; margin-top: 8px; border: 1px solid var(--tabby-accent); border-radius: var(--tabby-radius-sm); background: var(--tabby-accent); color: var(--tabby-accent-ink); font: 600 13px var(--tabby-font); cursor: pointer; }
 .move-banner { position: fixed; top: 16px; left: 50%; z-index: 5; display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 32px); padding: 8px 8px 8px 16px; transform: translateX(-50%); border: 1px solid var(--tabby-accent); border-radius: 999px; background: var(--tabby-ui-background); color: var(--tabby-text); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4); font: 13px var(--tabby-font); }
@@ -2278,55 +2270,71 @@ body.privacy-locked .home-folder > *:not(h2) { filter: blur(8px); pointer-events
 
 /* The slider row keeps room above it so the value bubble never lands on the text */
 .water-speed { margin-top: -8px; padding-top: 36px; }
-/* Notifications: success, error, release news and the support note */
+/* Notifications: success, error, release news and the support note.
+   The card is chrome on the window ramp and stays quiet; the icon is the only
+   place a result colour appears, and the icon tile is shaped like a widget card
+   so a note reads as a small piece of the page rather than a banner over it. */
 .toast-stack {
   position: fixed; left: 18px; bottom: 18px; z-index: 60;
-  display: grid; gap: 10px; width: min(340px, calc(100vw - 36px));
+  display: grid; gap: 12px; width: min(340px, calc(100vw - 36px));
   pointer-events: none;
 }
 .toast {
   pointer-events: auto;
-  display: grid; grid-template-columns: 28px 1fr auto; align-items: start; gap: 10px;
-  padding: 11px 11px 12px;
-  border: 1px solid var(--tabby-line); border-left: 3px solid var(--tabby-accent);
+  display: grid; grid-template-columns: 28px 1fr 24px; align-items: start; gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--tabby-line);
   border-radius: 12px;
   background: var(--tabby-ui-background); color: var(--tabby-text);
-  box-shadow: 0 16px 40px rgba(0,0,0,0.45);
+  box-shadow: 0 10px 28px rgba(0,0,0,0.3);
   font-family: var(--tabby-font);
-  opacity: 0; translate: 0 10px;
+  opacity: 0; translate: 0 8px;
   transition: opacity 0.2s ease, translate 0.2s ease;
 }
 .toast.is-in { opacity: 1; translate: 0 0; }
 .toast.is-leaving { opacity: 0; translate: 0 6px; }
-.toast-success { border-left-color: #74c17a; }
-.toast-error { border-left-color: #d6605f; }
-.toast-news { border-left-color: var(--tabby-accent); }
-.toast-support { border-left-color: #d99355; }
 .toast-icon {
   display: grid; place-items: center; width: 28px; height: 28px;
-  border-radius: 8px; background: color-mix(in srgb, currentColor 12%, transparent);
-  color: var(--tabby-accent);
+  border-radius: 10px; background: var(--tabby-button-bg);
+  box-shadow: inset 0 0 0 1px var(--tabby-line);
+  color: var(--tabby-text-dim);
 }
-.toast-success .toast-icon { color: #7cc882; }
-.toast-error .toast-icon { color: #e48282; }
-.toast-news .toast-icon { color: var(--tabby-accent); }
-.toast-support .toast-icon { color: #e7ac7a; }
-.toast-icon svg { width: 16px; height: 16px; }
-.toast-title { display: block; font-size: 12.5px; font-weight: 600; line-height: 1.3; }
-.toast-message { margin: 2px 0 0; color: var(--tabby-text-dim); font-size: 12px; line-height: 1.4; }
-.toast-close {
-  display: grid; place-items: center; width: 22px; height: 22px;
-  border: 0; border-radius: 6px; background: transparent;
-  color: var(--tabby-text-dim); font-size: 15px; line-height: 1; cursor: pointer;
-}
-.toast-close:hover { background: color-mix(in srgb, var(--tabby-accent) 16%, transparent); color: var(--tabby-text); }
+.toast-success .toast-icon { color: #7fbd85; }
+.toast-error .toast-icon { color: #d87372; }
+.toast-support .toast-icon { color: var(--tabby-accent-light); }
+/* On paper the toned result colours sit at 1.8:1 on the raised step, so the
+   light ramp takes a deeper shade of the same hue and a softer shadow. */
+:root[data-window-ramp="light"] .toast-success .toast-icon { color: #2f7a3d; }
+:root[data-window-ramp="light"] .toast-error .toast-icon { color: #b3352f; }
+:root[data-window-ramp="light"] .toast { box-shadow: 0 6px 18px rgba(0,0,0,0.14); }
+.toast-icon svg { width: 16px; height: 16px; stroke-width: 1.5; }
+.toast-title { display: block; font-size: 13px; font-weight: 500; line-height: 1.35; }
+.toast-message { margin: 2px 0 0; color: var(--tabby-text-dim); font-size: 12px; line-height: 1.45; }
+.toast-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 10px; }
 .toast-action {
-  margin-top: 8px; min-height: 30px; padding: 0 12px;
+  min-height: 32px; padding: 0 12px;
   border: 1px solid var(--tabby-accent); border-radius: 8px;
   background: var(--tabby-accent); color: var(--tabby-accent-ink);
-  font: 600 12px var(--tabby-font); cursor: pointer;
+  font: 500 12px var(--tabby-font); cursor: pointer;
 }
 .toast-action:hover { filter: brightness(1.06); }
+.toast-secondary {
+  min-height: 32px; padding: 0 8px;
+  border: 0; border-radius: 8px; background: transparent;
+  color: var(--tabby-text-dim);
+  font: 12px var(--tabby-font); cursor: pointer;
+}
+.toast-secondary:hover { color: var(--tabby-text); background: color-mix(in srgb, var(--tabby-text) 6%, transparent); }
+.toast-close {
+  display: grid; place-items: center; width: 24px; height: 24px;
+  border: 0; border-radius: 6px; background: transparent;
+  color: var(--tabby-text-dim); cursor: pointer;
+}
+.toast-close svg { width: 16px; height: 16px; stroke-width: 1.5; }
+.toast-close:hover { color: var(--tabby-text); background: color-mix(in srgb, var(--tabby-text) 8%, transparent); }
+.toast-action:focus-visible, .toast-secondary:focus-visible, .toast-close:focus-visible {
+  outline: 2px solid var(--tabby-accent-light); outline-offset: 2px;
+}
 @media (prefers-reduced-motion: reduce) {
   .toast { transition: none; }
 }
@@ -3097,3 +3105,453 @@ dialog[open]::backdrop { animation: tabby-fade-in var(--dur-fast) ease-out backw
 .water-speed label { grid-area: 1 / 1; }
 .water-speed-value { grid-area: 1 / 2; text-align: right; }
 .water-speed input[type="range"] { grid-area: 2 / 1 / 3 / -1; }
+
+
+/* ============================================================
+   Widget editor window — unslop pass (Edit Favorites)
+   Direction: a stone sill by a window. The window's own colour is
+   pulled toward a warm neutral so the chrome stops reading green; sage
+   survives in three places only, the focus ring, the slider thumb and a
+   24px tick on the section rule. Colour fields show the real chip.
+   Scoped to .widget-editor-slot, so the settings panel is untouched.
+   ============================================================ */
+.widget-editor-slot {
+  --we-bg: var(--tabby-window-bg);
+  --we-raised: var(--tabby-window-raised);
+  --we-line: var(--tabby-window-line);
+  --we-line-strong: var(--tabby-window-line-strong);
+  --we-text: var(--tabby-window-ink);
+  --we-dim: var(--tabby-window-dim);
+  --we-muted: var(--tabby-window-muted);
+  --we-accent: var(--tabby-accent);
+  padding: 0 24px 40px;
+  background: var(--we-bg);
+  color: var(--we-text);
+}
+
+/* Header stays put while the nine slots scroll */
+.widget-editor-slot .widget-editor-header {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  margin: 0;
+  padding: 22px 0 14px;
+  border-bottom: 1px solid var(--we-line);
+  background: var(--we-bg);
+}
+.widget-editor-slot .widget-editor-header h2 {
+  margin: 0;
+  color: var(--we-text);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+.widget-editor-slot .panel-close {
+  width: 32px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--we-muted);
+}
+.widget-editor-slot .panel-close:hover {
+  border-color: var(--we-line);
+  background: var(--we-raised);
+  color: var(--we-text);
+}
+
+/* Widget name */
+.widget-editor-slot .bookmarks-dropdown > .widget-appearance-label {
+  display: block;
+  margin: 16px 0 0;
+  color: var(--we-dim);
+  font-size: 12px;
+  font-weight: 500;
+}
+.widget-editor-slot .widget-name-input {
+  margin: 8px 0 0;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--we-line);
+  border-radius: 10px;
+  background: var(--we-raised);
+  color: var(--we-text);
+  font: 400 13.5px var(--tabby-font);
+  transition: border-color 0.12s ease;
+}
+.widget-editor-slot .widget-name-input:hover { border-color: var(--we-line-strong); }
+.widget-editor-slot .widget-name-input:focus {
+  border-color: var(--we-accent);
+  background: var(--we-raised);
+}
+
+/* The nine slots: an empty slot is a hairline, a filled one is a surface */
+.widget-editor-slot .bookmark-editor-list { gap: 8px; margin-top: 20px; }
+.widget-editor-slot .bookmark-editor-row {
+  grid-template-columns: minmax(0, 1fr) 32px;
+  gap: 8px;
+}
+.widget-editor-slot .bookmark-editor-row .form-control {
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--we-line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--we-text);
+  font: 400 13.5px var(--tabby-font);
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+.widget-editor-slot .bookmark-editor-row .input-group > .form-control:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.widget-editor-slot .bookmark-editor-row .input-group > .form-control:last-child {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.widget-editor-slot .bookmark-editor-row:has(.form-control:not(:placeholder-shown)) .form-control {
+  background: var(--we-raised);
+}
+.widget-editor-slot .bookmark-editor-row .form-control::placeholder { color: var(--we-muted); }
+.widget-editor-slot .bookmark-editor-row .form-control:hover { border-color: var(--we-line-strong); }
+.widget-editor-slot .bookmark-editor-row .form-control:focus {
+  z-index: 3;
+  border-color: var(--we-accent);
+  background: var(--we-raised);
+}
+.widget-editor-slot .bookmark-add-site {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 0 12px;
+  border: 1px dashed var(--we-line-strong);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--we-dim);
+  font: 500 13px var(--tabby-font);
+  transition: border-color 0.12s ease, color 0.12s ease, background 0.12s ease;
+}
+.widget-editor-slot .bookmark-add-site svg { width: 14px; height: 14px; }
+.widget-editor-slot .bookmark-add-site:hover {
+  border-color: var(--we-accent);
+  background: var(--tabby-window-hover);
+  color: var(--we-text);
+}
+
+/* Appearance: one rule, ticked in sage — the window's signature */
+.widget-editor-slot .widget-appearance {
+  position: relative;
+  gap: 8px;
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid var(--we-line);
+}
+.widget-editor-slot .widget-appearance::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 0;
+  width: 24px;
+  height: 1px;
+  background: var(--we-accent);
+}
+.widget-editor-slot .widget-appearance h3 {
+  margin: 0 0 2px;
+  color: var(--we-text);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.2;
+}
+.widget-editor-slot .widget-appearance .widget-appearance-label {
+  display: flex;
+  min-height: 20px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--we-dim);
+  font-size: 12.5px;
+}
+.widget-editor-slot .widget-opacity-value {
+  color: var(--we-text);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sliders take the water-speed control's shape from Settings */
+.widget-editor-slot .widget-opacity-input {
+  width: 100%;
+  height: 4px;
+  margin: 4px 0 10px;
+  appearance: none;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--we-text) 16%, transparent);
+  cursor: pointer;
+}
+.widget-editor-slot .widget-opacity-input::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--we-bg);
+  border-radius: 50%;
+  background: var(--we-accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--we-accent) 55%, transparent);
+}
+.widget-editor-slot .widget-opacity-input::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--we-bg);
+  border-radius: 50%;
+  background: var(--we-accent);
+}
+
+/* Colour rows: label on the left, the real chip and hex on the right */
+.widget-editor-slot .widget-color-row {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 6px 0 12px;
+  border: 1px solid var(--we-line);
+  border-radius: 10px;
+  background: var(--we-raised);
+}
+.widget-editor-slot .widget-color-row .widget-appearance-label {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+}
+.widget-editor-slot .widget-color-row .color-swatch {
+  height: 30px;
+  padding: 0 8px 0 6px;
+  gap: 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--we-text);
+  font: 500 12px var(--tabby-font);
+}
+.widget-editor-slot .widget-color-row .color-swatch.wide { width: auto; }
+.widget-editor-slot .widget-color-row .color-swatch:hover {
+  border-color: var(--we-line);
+  background: var(--tabby-window-hover);
+}
+.widget-editor-slot .widget-color-row .color-chip {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--tabby-window-ring);
+}
+.widget-editor-slot .widget-color-row .color-hex { letter-spacing: 0.04em; }
+.widget-editor-slot .widget-reset-text {
+  justify-self: start;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--we-muted);
+  font: 500 12px var(--tabby-font);
+}
+.widget-editor-slot .widget-reset-text:hover {
+  color: var(--we-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Switches sit in a hairline list, not in cards inside the panel */
+.widget-editor-slot .widget-appearance .custom-color-row {
+  display: flex;
+  min-height: 50px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 0 0;
+  padding: 12px 0;
+  border: 0;
+  border-top: 1px solid var(--we-line);
+  border-radius: 0;
+  background: transparent;
+}
+.widget-editor-slot .widget-appearance .custom-color-row label {
+  color: var(--we-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.widget-editor-slot .widget-appearance .interface-color-help {
+  margin: 2px 0 0;
+  color: var(--we-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+
+/* ============================================================
+   One quiet ramp for both windows
+   The neutral charcoal won. The editor's ramp is now the shared
+   window chrome, so the settings drawer and the editor read as one
+   product: surfaces are the theme colour pulled toward a warm
+   neutral, hairlines are plain white at 9%, and sage survives only
+   where it means something (primary action, active tab icon, slider
+   thumbs, focus, the one section tick).
+   ============================================================ */
+:root {
+  --tabby-window-bg: color-mix(in srgb, var(--tabby-ui-background) 45%, #1d1c1a);
+  --tabby-window-raised: color-mix(in srgb, var(--tabby-button-bg) 12%, #2b2a27);
+  --tabby-window-line: rgba(255, 255, 255, 0.09);
+  --tabby-window-line-strong: rgba(255, 255, 255, 0.18);
+  --tabby-window-edge: rgba(255, 255, 255, 0.12);
+  --tabby-window-ink: #eeebe6;
+  --tabby-window-dim: #a9a39a;
+  --tabby-window-muted: #a0998f;
+  --tabby-window-sheen: rgba(255, 255, 255, 0.1);
+  --tabby-window-hover: rgba(255, 255, 255, 0.05);
+  --tabby-window-ring: rgba(255, 255, 255, 0.18);
+  --tabby-window-accent-light: var(--tabby-accent-light);
+}
+
+/* Every window surface and every popover or dialog that opens from one.
+   The page behind them and the widget cards keep the theme's own colour. */
+.wallpaper-panel,
+.widget-editor-slot,
+.bookmarks-dropdown,
+.shortcut-dialog,
+dialog,
+.color-pop,
+.glide-select__menu,
+.glide-select__trigger,
+.toast,
+.move-banner {
+  --tabby-ui-background: var(--tabby-window-bg);
+  --tabby-button-bg: var(--tabby-window-raised);
+  --tabby-line: var(--tabby-window-line);
+  --tabby-edge: var(--tabby-window-edge);
+  --tabby-edge-soft: rgba(255, 255, 255, 0.06);
+  --tabby-text: var(--tabby-window-ink);
+  --tabby-text-dim: var(--tabby-window-dim);
+  --tabby-accent-light: var(--tabby-window-accent-light);
+}
+
+/* The drawer drops its tone gradient and matches the editor's flat surface. */
+.wallpaper-panel {
+  background: var(--tabby-window-bg);
+  color: var(--tabby-window-ink);
+}
+
+/* Active tab: a surface step, a hairline and a top highlight, with sage left to the icon. */
+.wallpaper-panel .panel-tab.active {
+  border-color: var(--tabby-window-line-strong);
+  background: var(--tabby-window-raised);
+  box-shadow: inset 0 1px 0 var(--tabby-window-sheen);
+}
+
+/* Cards and rows inside the drawer sit on the same raised step as the editor fields. */
+.wallpaper-panel .settings-card,
+.wallpaper-panel .custom-colors,
+.wallpaper-panel .water-settings,
+.wallpaper-panel .wallpaper-card,
+.wallpaper-panel .widget-toggle-row,
+.wallpaper-panel .settings-note,
+.wallpaper-panel .theme-create,
+.wallpaper-panel .widgets-empty-copy,
+.wallpaper-panel .upload-button {
+  background: var(--tabby-window-raised);
+}
+
+/* Quiet the two accent washes that were doing chrome work. */
+.wallpaper-panel .upload-button {
+  border-color: var(--tabby-window-line-strong);
+}
+.wallpaper-panel .upload-icon-wrap {
+  background: transparent;
+  color: var(--tabby-window-dim);
+}
+.wallpaper-panel .theme-create {
+  background: var(--tabby-window-raised);
+}
+
+
+/* Sliders: one control for the chrome.
+   Wave speed and the editor's appearance sliders now share the track,
+   the thumb, the number treatment and the label weight, so a slider
+   reads the same wherever it appears. */
+.water-speed input[type="range"],
+.widget-editor-slot .widget-opacity-input {
+  width: 100%;
+  height: 4px;
+  margin: 0;
+  appearance: none;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tabby-window-ink) 16%, transparent);
+  cursor: pointer;
+}
+.water-speed input[type="range"]::-webkit-slider-thumb,
+.widget-editor-slot .widget-opacity-input::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--tabby-window-bg);
+  border-radius: 50%;
+  background: var(--tabby-accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tabby-accent) 55%, transparent);
+}
+.water-speed input[type="range"]::-moz-range-thumb,
+.widget-editor-slot .widget-opacity-input::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--tabby-window-bg);
+  border-radius: 50%;
+  background: var(--tabby-accent);
+}
+.water-speed input[type="range"]:focus-visible,
+.widget-editor-slot .widget-opacity-input:focus-visible {
+  outline: 2px solid var(--tabby-accent-light);
+  outline-offset: 4px;
+}
+.widget-editor-slot .widget-opacity-input { margin: 4px 0 10px; }
+
+/* The Wave speed row speaks the same type as the editor sliders. */
+.water-speed label {
+  color: var(--tabby-window-dim);
+  font-size: 12.5px;
+}
+.water-speed-value {
+  color: var(--tabby-window-ink);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+
+/* Wave speed carries the app's range-field wrapper, which paints a gradient
+   fill and a drag bubble. Inside a window that reads as a second slider
+   idiom, so this control drops both and keeps the plain track. */
+.water-speed input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tabby-window-ink) 16%, transparent);
+  box-shadow: none;
+}
+.water-speed input[type="range"]::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tabby-window-ink) 16%, transparent);
+  box-shadow: none;
+}
+.water-speed .range-bubble { display: none; }
+.water-speed input[type="range"]:hover::-webkit-slider-thumb,
+.water-speed input[type="range"]:active::-webkit-slider-thumb {
+  transform: none;
+}
+.water-speed input[type="range"]:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tabby-accent) 55%, transparent);
+}
+
+
+/* Tab hover has to work on paper as well as on charcoal. */
+.wallpaper-panel .panel-tab:hover:not(.active) {
+  background: var(--tabby-window-hover);
+}

@@ -167,16 +167,16 @@ const MAX_WALLPAPER_BYTES = 2 * 1024 * 1024 * 1024;
 const MAX_FONT_BYTES = 15 * 1024 * 1024;
 const MAX_BACKUP_BYTES = 3 * 1024 * 1024 * 1024;
 let lastStorageNotice = 0;
-let noticeTimer = 0;
 
 // ---- Notifications ---------------------------------------------------------------
 // Four kinds: success and error (3s), news about a newer GitHub release (10s) and
 // the support note (15s), which only appears once per browser session.
 const TOAST_ICONS = {
-  success: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
-  error: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16.5v.01"/></svg>',
-  news: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>',
-  support: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.2A4.3 4.3 0 0 1 12 8a4.3 4.3 0 0 1 7 2.8C19 15.6 12 20 12 20Z"/></svg>'
+  success: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
+  error: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16.5v.01"/></svg>',
+  news: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>',
+  support: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.2A4.3 4.3 0 0 1 12 8a4.3 4.3 0 0 1 7 2.8C19 15.6 12 20 12 20Z"/></svg>',
+  close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>'
 };
 const TOAST_MAX = 3;
 
@@ -185,18 +185,22 @@ function openTab(url) {
   else window.open(url, '_blank', 'noopener');
 }
 
-function notify({ type = 'success', title = '', message = '', duration = 3000, action = null } = {}) {
+function notify({ type = 'success', title = '', message = '', duration = 3000, action = null, secondaryAction = null } = {}) {
   const stack = document.getElementById('toastStack');
   if (!stack) return null;
   const card = document.createElement('div');
   card.className = `toast toast-${type}`;
-  card.setAttribute('role', type === 'error' ? 'alert' : 'status');
-  card.innerHTML = `<span class="toast-icon">${TOAST_ICONS[type] || TOAST_ICONS.success}</span><div class="toast-body"><strong class="toast-title"></strong><p class="toast-message"></p></div><button class="toast-close" type="button" aria-label="Dismiss">×</button>`;
-  card.querySelector('.toast-title').textContent = title;
-  card.querySelector('.toast-message').textContent = message;
+  // Only the words sit in the live region: a screen reader should hear the note and
+  // not the buttons under it, so the actions and the close stay outside.
+  card.innerHTML = `<span class="toast-icon" aria-hidden="true">${TOAST_ICONS[type] || TOAST_ICONS.success}</span><div class="toast-body"><div class="toast-text" role="${type === 'error' ? 'alert' : 'status'}"><strong class="toast-title"></strong><p class="toast-message"></p></div></div><button class="toast-close" type="button" aria-label="Dismiss">${TOAST_ICONS.close}</button>`;
+  const titleEl = card.querySelector('.toast-title');
+  const messageEl = card.querySelector('.toast-message');
   const body = card.querySelector('.toast-body');
   let gone = false;
   let timer = 0;
+  let remaining = duration;
+  let startedAt = Date.now();
+  let paused = false;
   const dismiss = () => {
     if (gone) return;
     gone = true;
@@ -205,19 +209,56 @@ function notify({ type = 'success', title = '', message = '', duration = 3000, a
     card.classList.add('is-leaving');
     setTimeout(() => card.remove(), 220);
   };
-  if (action) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'toast-action';
-    button.textContent = action.label;
-    button.addEventListener('click', () => { action.onClick?.(); dismiss(); });
-    body.append(button);
+  // Hovering or focusing the card holds the countdown, so a note with a button
+  // cannot vanish under the pointer or the keyboard. Leaving resumes what is left.
+  const pause = () => {
+    if (paused || gone) return;
+    paused = true;
+    clearTimeout(timer);
+    remaining = Math.max(0, remaining - (Date.now() - startedAt));
+  };
+  const resume = () => {
+    if (!paused || gone) return;
+    paused = false;
+    startedAt = Date.now();
+    timer = setTimeout(dismiss, remaining);
+  };
+  if (action || secondaryAction) {
+    const actions = document.createElement('div');
+    actions.className = 'toast-actions';
+    body.append(actions);
+    [action && { ...action, className: 'toast-action' }, secondaryAction && { ...secondaryAction, className: 'toast-secondary' }]
+      .filter(Boolean)
+      .forEach(item => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = item.className;
+        button.textContent = item.label;
+        button.addEventListener('click', () => { item.onClick?.(); dismiss(); });
+        actions.append(button);
+      });
   }
   card.querySelector('.toast-close').addEventListener('click', dismiss);
+  card.addEventListener('pointerenter', pause);
+  card.addEventListener('pointerleave', resume);
+  card.addEventListener('focusin', pause);
+  card.addEventListener('focusout', event => { if (!card.contains(event.relatedTarget)) resume(); });
+  // The stack keeps three; dropping the oldest also clears its countdown.
+  card.dismissToast = dismiss;
   timer = setTimeout(dismiss, duration);
   stack.append(card);
-  while (stack.children.length > TOAST_MAX) stack.firstElementChild.remove();
-  requestAnimationFrame(() => card.classList.add('is-in'));
+  while (stack.children.length > TOAST_MAX) {
+    const oldest = stack.firstElementChild;
+    oldest.dismissToast?.();
+    oldest.remove();
+  }
+  // The live region is attached empty first and filled on the next frame, which is
+  // what makes the announcement reliable; the card is still at opacity 0 until then.
+  requestAnimationFrame(() => {
+    titleEl.textContent = title;
+    messageEl.textContent = message;
+    card.classList.add('is-in');
+  });
   return card;
 }
 
@@ -244,10 +285,10 @@ function offerUpdate(latest, url, current) {
   if (!latest || !isNewerVersion(latest, current)) return;
   notify({
     type: 'news',
-    title: 'A new Tabby is out',
-    message: `Version ${String(latest).replace(/^v/i, '')} is available. You are on ${current}.`,
+    title: 'Update available',
+    message: `Version ${String(latest).replace(/^v/i, '')} is out. You are on ${current}.`,
     duration: 10000,
-    action: { label: 'See the update', onClick: () => openTab(url) }
+    action: { label: 'Get the update', onClick: () => openTab(url) }
   });
 }
 
@@ -290,6 +331,7 @@ async function checkForUpdate() {
 // it falls back to an eight hour gap.
 const SUPPORT_URL = 'https://guns.lol/asadjon';
 const SUPPORT_SEEN_KEY = 'tabby-support-seen';
+const SUPPORT_MUTED_KEY = 'tabby-support-muted';
 const SUPPORT_FALLBACK_HOURS = 8;
 
 async function supportToastShown() {
@@ -315,15 +357,36 @@ async function markSupportToast() {
   safeSetItem(SUPPORT_SEEN_KEY, String(Date.now()));
 }
 
+// "Never show this" and the Settings switch are one preference, kept in the same
+// localStorage as every other setting, so there is one place to read and no way for
+// the two controls to drift apart.
+function supportMuted() {
+  return localStorage.getItem(SUPPORT_MUTED_KEY) === '1';
+}
+
+function setSupportMuted(muted) {
+  if (muted) safeSetItem(SUPPORT_MUTED_KEY, '1');
+  else localStorage.removeItem(SUPPORT_MUTED_KEY);
+  // Read back what was actually stored: if the write failed, the switch takes the
+  // real state instead of showing a choice the note does not follow.
+  const now = supportMuted();
+  const toggle = document.getElementById('supportNoteToggle');
+  if (toggle) toggle.checked = !now;
+  // A note already on screen follows the choice too.
+  if (now) document.querySelectorAll('.toast-support').forEach(card => card.dismissToast?.());
+}
+
 async function offerSupport() {
+  if (supportMuted()) return;
   if (await supportToastShown()) return;
   await markSupportToast();
   notify({
     type: 'support',
     title: 'Support Tabby',
-    message: 'Tabby is free and has no ads. If it makes your new tab nicer, a tip keeps it going.',
+    message: 'Tabby is free and has no ads. A tip keeps it going.',
     duration: 15000,
-    action: { label: 'Support me', onClick: () => openTab(SUPPORT_URL) }
+    action: { label: 'Support me', onClick: () => openTab(SUPPORT_URL) },
+    secondaryAction: { label: 'Never show this', onClick: () => setSupportMuted(true) }
   });
 }
 
@@ -542,6 +605,7 @@ function enhanceGlideSelect(select, { ariaLabel = 'Select', menuWidth = 176, pla
   menu.id = `${select.id}-glide-listbox`;
   trigger.setAttribute('aria-controls', menu.id);
   menu.className = 'glide-select__menu';
+  menu.setAttribute('popover', 'manual');
   menu.setAttribute('role', 'listbox');
   menu.setAttribute('aria-label', ariaLabel);
   menu.hidden = true;
@@ -624,7 +688,8 @@ function enhanceGlideSelect(select, { ariaLabel = 'Select', menuWidth = 176, pla
     }, 2500);
   }
   select.insertAdjacentElement('afterend', root);
-  root.append(trigger, menu);
+  root.append(trigger);
+  document.body.append(menu);
   select.classList.add('glide-select-native');
   select.tabIndex = -1;
   select.setAttribute('aria-hidden', 'true');
@@ -653,26 +718,56 @@ function enhanceGlideSelect(select, { ariaLabel = 'Select', menuWidth = 176, pla
     optionButtons.forEach((row, i) => row.dataset.active = String(i === activeIndex));
   }
   function close() {
+    if (menu.showPopover && menu.matches(':popover-open')) menu.hidePopover();
     menu.hidden = true;
     trigger.setAttribute('aria-expanded', 'false');
     trigger.removeAttribute('aria-activedescendant');
     root.dataset.open = 'false';
+    menu.dataset.state = 'closed';
   }
-  function open(viaKeyboard = false) {
+  function positionMenu() {
+    const rect = trigger.getBoundingClientRect();
+    const gap = 7;
+    const margin = 8;
+    const width = Math.min(Math.max(rect.width, menuWidth), innerWidth - margin * 2);
+    menu.style.width = `${width}px`;
+    const height = menu.offsetHeight;
+    let side = placement;
+    let top = side === 'bottom' ? rect.bottom + gap : rect.top - height - gap;
+    if (side === 'bottom' && top + height + margin > innerHeight) {
+      side = 'top';
+      top = rect.top - height - gap;
+    } else if (side === 'top' && top < margin) {
+      side = 'bottom';
+      top = rect.bottom + gap;
+    }
+    top = Math.max(margin, Math.min(top, innerHeight - margin - height));
+    let left = align === 'right' ? rect.right - width : rect.left;
+    left = Math.max(margin, Math.min(left, innerWidth - width - margin));
+    menu.style.top = `${Math.round(top)}px`;
+    menu.style.left = `${Math.round(left)}px`;
+    menu.dataset.side = side;
+  }
+  function open() {
     if (trigger.disabled) return;
+    const dialog = trigger.closest('dialog');
     menu.hidden = false;
+    if (dialog) {
+      // A modal dialog sits above popovers, so its menu lives inside the dialog.
+      if (menu.showPopover && menu.matches(':popover-open')) menu.hidePopover();
+      menu.removeAttribute('popover');
+      if (menu.parentElement !== dialog) dialog.append(menu);
+    } else {
+      if (menu.parentElement !== document.body) document.body.append(menu);
+      if (!menu.hasAttribute('popover')) menu.setAttribute('popover', 'manual');
+      if (menu.showPopover && !menu.matches(':popover-open')) menu.showPopover();
+    }
     trigger.setAttribute('aria-expanded', 'true');
     root.dataset.open = 'true';
-    setActive(viaKeyboard ? selectedIndex() : selectedIndex());
-    requestAnimationFrame(() => {
-      const rect = trigger.getBoundingClientRect();
-      const menuRect = menu.getBoundingClientRect();
-      let side = placement;
-      if (side === 'bottom' && rect.bottom + menuRect.height + 8 > innerHeight) side = 'top';
-      else if (side === 'top' && rect.top - menuRect.height - 8 < 0) side = 'bottom';
-      menu.dataset.side = side;
-      menu.dataset.state = 'open';
-    });
+    menu.dataset.state = 'open';
+    setActive(selectedIndex());
+    positionMenu();
+    requestAnimationFrame(positionMenu);
   }
   function pick(index) {
     const option = select.options[index];
@@ -715,8 +810,14 @@ function enhanceGlideSelect(select, { ariaLabel = 'Select', menuWidth = 176, pla
     }
   });
   document.addEventListener('pointerdown', event => {
-    if (!root.contains(event.target)) close();
+    if (!root.contains(event.target) && !menu.contains(event.target)) close();
   }, true);
+  const repositionMenu = event => {
+    if (menu.hidden || event?.type === 'scroll' && event.target === menu) return;
+    positionMenu();
+  };
+  window.addEventListener('resize', repositionMenu);
+  window.addEventListener('scroll', repositionMenu, true);
   select.addEventListener('change', sync);
   select.glideSelectRefresh = sync;
   select.glideSelectRebuild = () => {
@@ -952,14 +1053,124 @@ function enhanceColorInput(input) {
   });
 }
 
+// ---- Shared window ramp -------------------------------------------------------
+// The settings drawer and the widget editor share one neutral ramp. It follows the
+// brightness of the theme's panel colour: a light panel gets a paper window with dark
+// ink, a dark one gets the charcoal window, so text never lands on a surface it cannot
+// read. The button colour only tints the raised step, pulled into the ramp's band first.
+const WINDOW_RAMP = {
+  dark: {
+    film: { r: 29, g: 28, b: 26 },
+    step: { r: 49, g: 48, b: 44 },
+    tint: 0.25,
+    surfaceMax: 0.045,
+    ink: '#eeebe6', dim: '#a9a39a', muted: '#a0998f',
+    line: 'rgba(255, 255, 255, 0.09)', lineStrong: 'rgba(255, 255, 255, 0.18)', edge: 'rgba(255, 255, 255, 0.12)',
+    sheen: 'rgba(255, 255, 255, 0.1)', hover: 'rgba(255, 255, 255, 0.05)', ring: 'rgba(255, 255, 255, 0.18)'
+  },
+  light: {
+    film: { r: 250, g: 248, b: 244 },
+    step: { r: 232, g: 228, b: 221 },
+    tint: 0.2,
+    surfaceMin: 0.55,
+    ink: '#1b1a17', dim: '#544e46', muted: '#5f594f',
+    line: 'rgba(0, 0, 0, 0.12)', lineStrong: 'rgba(0, 0, 0, 0.22)', edge: 'rgba(0, 0, 0, 0.16)',
+    sheen: 'rgba(255, 255, 255, 0.85)', hover: 'rgba(0, 0, 0, 0.05)', ring: 'rgba(0, 0, 0, 0.16)'
+  }
+};
+const WINDOW_RAMP_LIGHT_ABOVE = 0.22;
+
+function parseCssColor(value) {
+  const probe = document.createElement('span');
+  probe.style.cssText = 'position:absolute;width:0;height:0;opacity:0;pointer-events:none;color:' + value;
+  document.body.append(probe);
+  const rgb = getComputedStyle(probe).color;
+  probe.remove();
+  const parts = (rgb.match(/[\d.]+/g) || []).map(Number);
+  return { r: parts[0] || 0, g: parts[1] || 0, b: parts[2] || 0 };
+}
+const mixChannel = (a, b, weight) => Math.round(a * weight + b * (1 - weight));
+const mixColor = (from, to, weight) => ({
+  r: mixChannel(from.r, to.r, weight),
+  g: mixChannel(from.g, to.g, weight),
+  b: mixChannel(from.b, to.b, weight)
+});
+const channelLuminance = value => {
+  const c = value / 255;
+  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+};
+const colorLuminance = ({ r, g, b }) => 0.2126 * channelLuminance(r) + 0.7152 * channelLuminance(g) + 0.0722 * channelLuminance(b);
+const contrastRatio = (a, b) => {
+  const first = colorLuminance(a);
+  const second = colorLuminance(b);
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+};
+
+function syncWindowTokens() {
+  const root = document.documentElement;
+  const styles = getComputedStyle(root);
+  const read = (name, fallback) => styles.getPropertyValue(name).trim() || fallback;
+  const panel = parseCssColor(read('--tabby-ui-background', '#222b24'));
+  const button = parseCssColor(read('--tabby-button-bg', '#5c7057'));
+  const accent = parseCssColor(read('--tabby-accent', '#89a482'));
+  const accentLight = read('--tabby-accent-light', '#afc1aa');
+  const light = colorLuminance(panel) > WINDOW_RAMP_LIGHT_ABOVE;
+  const ramp = light ? WINDOW_RAMP.light : WINDOW_RAMP.dark;
+  const fitSurface = (target, above) => {
+    for (let weight = 0.45; weight <= 1.0001; weight += 0.05) {
+      const candidate = mixColor(panel, ramp.film, weight);
+      const lum = colorLuminance(candidate);
+      if (above ? lum >= target : lum <= target) return candidate;
+    }
+    return ramp.film;
+  };
+  const surface = light ? fitSurface(WINDOW_RAMP.light.surfaceMin, true) : fitSurface(WINDOW_RAMP.dark.surfaceMax, false);
+  const barred = mixColor(button, ramp.film, ramp.tint);
+  const step = (() => {
+    for (let tint = 0.12; tint >= -0.001; tint -= 0.02) {
+      const candidate = mixColor(ramp.step, barred, 1 - tint);
+      const lum = colorLuminance(candidate);
+      if (light ? lum >= 0.55 : lum <= 0.033) return candidate;
+    }
+    return ramp.step;
+  })();
+  const set = (name, value) => root.style.setProperty(name, value);
+  set('--tabby-window-bg', `rgb(${surface.r} ${surface.g} ${surface.b})`);
+  set('--tabby-window-raised', `rgb(${step.r} ${step.g} ${step.b})`);
+  set('--tabby-window-ink', ramp.ink);
+  // Secondary ink is nudged toward the ramp's extreme until it reads on both the
+  // window and its raised step, so neither surface can swallow it.
+  const inkFor = (value, target) => {
+    const extreme = light ? { r: 20, g: 19, b: 17 } : { r: 255, g: 255, b: 255 };
+    const worst = ink => Math.min(contrastRatio(ink, surface), contrastRatio(ink, step));
+    let ink = parseCssColor(value);
+    for (let pass = 0; pass < 14 && worst(ink) < target; pass++) ink = mixColor(ink, extreme, 0.88);
+    return `rgb(${ink.r} ${ink.g} ${ink.b})`;
+  };
+  set('--tabby-window-dim', inkFor(ramp.dim, 5));
+  set('--tabby-window-muted', inkFor(ramp.muted, 4.6));
+  set('--tabby-window-line', ramp.line);
+  set('--tabby-window-line-strong', ramp.lineStrong);
+  set('--tabby-window-edge', ramp.edge);
+  set('--tabby-window-sheen', ramp.sheen);
+  set('--tabby-window-hover', ramp.hover);
+  set('--tabby-window-ring', ramp.ring);
+  // On paper the pale accent is too weak for focus rings and the active tab icon.
+  const focusInk = light ? mixColor(accent, { r: 27, g: 26, b: 23 }, 0.45) : null;
+  set('--tabby-window-accent-light', focusInk ? `rgb(${focusInk.r} ${focusInk.g} ${focusInk.b})` : accentLight);
+  root.dataset.windowRamp = light ? 'light' : 'dark';
+}
+
 function initInterfaceColor() {
   const input = document.getElementById('interfaceColorInput');
   const saved = localStorage.getItem(INTERFACE_COLOR_KEY);
-  const color = /^#[\da-f]{6}$/i.test(saved || '') ? saved : '#a5a58d';
+  const color = /^#[\da-f]{6}$/i.test(saved || '') ? saved : '#89a482';
   input.value = color;
   applyInterfaceColor(color);
+  syncWindowTokens();
   input.addEventListener('input', () => {
     applyInterfaceColor(input.value);
+    syncWindowTokens();
     safeSetItem(INTERFACE_COLOR_KEY, input.value);
   });
 }
@@ -967,11 +1178,13 @@ function initInterfaceColor() {
 function initUiBackgroundColor() {
   const input = document.getElementById('uiBackgroundColorInput');
   const saved = localStorage.getItem(UI_BACKGROUND_KEY);
-  const color = /^#[\da-f]{6}$/i.test(saved || '') ? saved : '#1e1d1a';
+  const color = /^#[\da-f]{6}$/i.test(saved || '') ? saved : '#222b24';
   input.value = color;
   document.documentElement.style.setProperty('--tabby-ui-background', color);
+  syncWindowTokens();
   input.addEventListener('input', () => {
     document.documentElement.style.setProperty('--tabby-ui-background', input.value);
+    syncWindowTokens();
     safeSetItem(UI_BACKGROUND_KEY, input.value);
   });
 }
@@ -979,18 +1192,21 @@ function initUiBackgroundColor() {
 function initButtonBackgroundColor() {
   const input = document.getElementById('buttonBackgroundColorInput');
   const saved = localStorage.getItem(BUTTON_BACKGROUND_KEY);
-  const color = /^#[\da-f]{6}$/i.test(saved || '') ? saved : '#34322e';
+  const color = /^#[\da-f]{6}$/i.test(saved || '') ? saved : '#5c7057';
   input.value = color;
   document.documentElement.style.setProperty('--tabby-button-bg', color);
+  syncWindowTokens();
   input.addEventListener('input', () => {
     document.documentElement.style.setProperty('--tabby-button-bg', input.value);
+    syncWindowTokens();
     safeSetItem(BUTTON_BACKGROUND_KEY, input.value);
   });
 }
 
 const THEMES_KEY = 'tabby-themes-v1';
 const BUILTIN_THEMES = [
-  { id: 'stone', name: 'Stone path', tag: 'Default', accent: '#a5a58d', surface: '#34322e', ui: '#1e1d1a' },
+  // Palette from Color Hunt: https://colorhunt.co/palette/5c705789a482acc5a6d1edd3
+  { id: 'stone', name: 'Sage path', tag: 'Default', accent: '#89a482', surface: '#5c7057', ui: '#222b24' },
   { id: 'lavender', name: 'Lavender', tag: 'Soft lilac', accent: '#c3b1ff', surface: '#3a3354', ui: '#2a2439' },
   { id: 'pumpkin', name: 'Pumpkin spice', tag: 'Warm & cozy', accent: '#be5103', surface: '#544823', ui: '#332216' },
   { id: 'winter', name: 'Winter chill', tag: 'Icy & calm', accent: '#b8e3e9', surface: '#4f7c82', ui: '#0b2e33' },
@@ -1048,6 +1264,15 @@ function migrateDefaultThemeToStone() {
   if (localStorage.getItem(THEME_DEFAULT_KEY)) return;
   safeSetItem(THEME_DEFAULT_KEY, 'done');
   const previous = { [INTERFACE_COLOR_KEY]: '#c3b1ff', [UI_BACKGROUND_KEY]: '#2a2439', [BUTTON_BACKGROUND_KEY]: '#3a3354' };
+  const stored = Object.keys(previous).map(key => (localStorage.getItem(key) || '').toLowerCase());
+  if (stored.every((value, i) => value === Object.values(previous)[i])) applyThemeColors(BUILTIN_THEMES[0]);
+}
+
+const SAGE_DEFAULT_KEY = 'tabby-sage-stone-v1';
+function migrateStoneToSage() {
+  if (localStorage.getItem(SAGE_DEFAULT_KEY)) return;
+  safeSetItem(SAGE_DEFAULT_KEY, 'done');
+  const previous = { [INTERFACE_COLOR_KEY]: '#a5a58d', [UI_BACKGROUND_KEY]: '#1e1d1a', [BUTTON_BACKGROUND_KEY]: '#34322e' };
   const stored = Object.keys(previous).map(key => (localStorage.getItem(key) || '').toLowerCase());
   if (stored.every((value, i) => value === Object.values(previous)[i])) applyThemeColors(BUILTIN_THEMES[0]);
 }
@@ -1440,7 +1665,7 @@ function celebrate(card) {
     size: (4 + Math.random() * 5) * ratio,
     spin: Math.random() * Math.PI,
     spinSpeed: (Math.random() - 0.5) * 0.3,
-    color: colors[Math.floor(Math.random() * colors.length)] || '#a5a58d'
+    color: colors[Math.floor(Math.random() * colors.length)] || '#89a482'
   }));
   const started = performance.now();
   const frame = now => {
@@ -2510,7 +2735,7 @@ function favScale(widget) {
 
 // The button/panel surface of the theme that is on screen right now, as a hex
 // string, so a new widget can start out matching the rest of the page.
-function themeSurfaceColor(fallback = '#34322e') {
+function themeSurfaceColor(fallback = '#5c7057') {
   if (typeof getComputedStyle !== 'function' || !document.documentElement) return fallback;
   const raw = getComputedStyle(document.documentElement).getPropertyValue('--tabby-button-bg').trim();
   if (!raw) return fallback;
@@ -2782,6 +3007,8 @@ function renderWidgetsPanel() {
       const colorLabel = document.createElement('label');
       colorLabel.className = 'widget-appearance-label';
       colorLabel.textContent = 'Background color';
+      const colorRow = document.createElement('div');
+      colorRow.className = 'widget-color-row';
       const color = document.createElement('input');
       color.className = 'widget-background-color';
       color.type = 'color';
@@ -2793,6 +3020,7 @@ function renderWidgetsPanel() {
         if (card) applyWidgetAppearance(widget, card);
         safeSetItem(WIDGETS_KEY, JSON.stringify(widgets));
       });
+      colorRow.append(colorLabel, color);
       const textLabel = document.createElement('label');
       textLabel.className = 'widget-appearance-label';
       textLabel.textContent = 'Text color';
@@ -2802,6 +3030,9 @@ function renderWidgetsPanel() {
       const hasText = () => /^#[\da-f]{6}$/i.test(widget.appearance?.textColor || '');
       textColor.value = hasText() ? widget.appearance.textColor : '#ffffff';
       textColor.setAttribute('aria-label', `${widget.name} text color`);
+      const textRow = document.createElement('div');
+      textRow.className = 'widget-color-row';
+      textRow.append(textLabel, textColor);
       const resetText = document.createElement('button');
       resetText.type = 'button';
       resetText.className = 'widget-reset-text';
@@ -2850,7 +3081,7 @@ function renderWidgetsPanel() {
         if (card) applyWidgetAppearance(widget, card);
         safeSetItem(WIDGETS_KEY, JSON.stringify(widgets));
       });
-      appearance.append(appearanceTitle, opacityLabel, opacity, blurLabel, blur, colorLabel, color, textLabel, textColor, resetText, outlineRow);
+      appearance.append(appearanceTitle, opacityLabel, opacity, blurLabel, blur, colorRow, textRow, resetText, outlineRow);
       enhanceColorInput(color);
       enhanceColorInput(textColor);
       if (isFavoritesType(widget.type || 'favorites')) {
@@ -3089,6 +3320,7 @@ function buildShortcutInputGroup(shortcut) {
   urlInput.type = 'text';
   urlInput.className = 'form-control';
   urlInput.inputMode = 'url';
+  urlInput.spellcheck = false;
   urlInput.placeholder = 'youtube.com';
   urlInput.setAttribute('aria-label', 'Website, e.g. youtube.com');
   urlInput.value = shortcut?.url?.replace(/^https?:\/\//i, '') || '';
@@ -3190,7 +3422,7 @@ function renderExpandableBookmarkEditor(widget, list) {
   const addSite = document.createElement('button');
   addSite.className = 'bookmark-add-site';
   addSite.type = 'button';
-  addSite.textContent = '＋ Add site';
+  addSite.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add site</span>';
   addSite.addEventListener('click', () => {
     widget.shortcuts.push(null);
     safeSetItem(WIDGETS_KEY, JSON.stringify(widgets));
@@ -3896,6 +4128,19 @@ autoHideToggle.addEventListener('change', () => {
   safeSetItem(AUTOHIDE_KEY, autoHideToggle.checked ? 'on' : 'off');
   document.body.classList.toggle('autohide-controls', autoHideToggle.checked);
 });
+const supportNoteToggle = document.getElementById('supportNoteToggle');
+supportNoteToggle.checked = !supportMuted();
+supportNoteToggle.addEventListener('change', async () => {
+  setSupportMuted(!supportNoteToggle.checked);
+  if (supportMuted()) return;
+  // Turning it back on also forgets that this browser session already showed the
+  // note, so the next new tab brings it back.
+  const area = chrome?.storage?.session;
+  if (area) {
+    try { await area.remove(SUPPORT_SEEN_KEY); return; } catch { /* fall through to localStorage */ }
+  }
+  localStorage.removeItem(SUPPORT_SEEN_KEY);
+});
 
 const flagIcon = (id, art) => `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><defs><clipPath id="lang-flag-${id}"><rect width="32" height="32" rx="6"/></clipPath></defs><g clip-path="url(#lang-flag-${id})">${art}</g><rect width="32" height="32" rx="6" fill="none" stroke="rgba(0,0,0,.25)"/></svg>`;
 
@@ -3934,6 +4179,7 @@ initFontSettings()
   .catch(error => console.error('Could not initialize font settings:', error));
 migrateOldLavender();
 migrateDefaultThemeToStone();
+migrateStoneToSage();
 initInterfaceColor();
 initUiBackgroundColor();
 initButtonBackgroundColor();
@@ -4167,7 +4413,7 @@ const waterColors = () => {
   if (water.lineColor) return [water.lineColor, water.lineColor, water.lineColor];
   const styles = getComputedStyle(document.documentElement);
   const read = (name, fallback) => styles.getPropertyValue(name).trim() || fallback;
-  return [read('--tabby-accent', '#a5a58d'), read('--tabby-accent-light', '#c9c9b9'), read('--tabby-accent', '#a5a58d')];
+  return [read('--tabby-accent', '#89a482'), read('--tabby-accent-light', '#afc1aa'), read('--tabby-accent', '#89a482')];
 };
 
 const waterParseCache = new Map();
@@ -6818,6 +7064,7 @@ window.addEventListener('storage', event => {
       if (input) input.value = color;
     }
   }
+  if ([INTERFACE_COLOR_KEY, UI_BACKGROUND_KEY, BUTTON_BACKGROUND_KEY].includes(event.key)) syncWindowTokens();
   if (event.key === AUTOHIDE_KEY || event.key === null) {
     const on = localStorage.getItem(AUTOHIDE_KEY) === 'on';
     document.body.classList.toggle('autohide-controls', on);
@@ -6828,6 +7075,10 @@ window.addEventListener('storage', event => {
     const toggle = document.getElementById('siteIconsToggle');
     if (toggle) toggle.checked = siteIconsOn();
     renderWidgets();
+  }
+  if (event.key === SUPPORT_MUTED_KEY || event.key === null) {
+    const toggle = document.getElementById('supportNoteToggle');
+    if (toggle) toggle.checked = !supportMuted();
   }
   if (event.key === FONT_MODE_KEY || event.key === null) {
     initFontSettings().catch(() => {});

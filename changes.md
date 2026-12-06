@@ -2,6 +2,16 @@
 
 Newest first. Each entry says what changed, in which files, and why.
 
+## 2026-12-06 - The welcome hint and move banner stop wrapping their buttons
+
+**Asked for:** fix the two live regions the toast check turned up, which still put a button inside `role="status"`.
+
+**newtab.html** - `#welcomeHint` drops the role from the card; a `.welcome-hint-text` wrapper around the title and line carries `role="status"`, so `Got it` is a sibling. `#moveBanner` drops the role from the card too, and its text span carries `role="status"`, leaving `Finish moving` outside.
+
+**newtab.css** - `.welcome-hint-text` is a grid with the same 8px gap as the card, so the rhythm is unchanged: 8px from title to line, 16px from line to the button.
+
+**Checked** - real extension page, Chromium 142, Chromium's full AX tree over CDP with the hint visible and move mode on: both regions are `status`, `live: polite`, `atomic: true`, and their only contents are their words; no button is a descendant of either. Measured after the change: title-to-line 8px, line-to-button 16px, card still 280px wide, banner text and button on one centre line. No page errors.
+
 ## 2026-12-06 - Toast accessibility tree checked
 
 **Asked for:** check the accessibility tree of the notes in the real extension page and confirm the support note announces its title and message, not its buttons.

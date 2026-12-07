@@ -537,3 +537,228 @@ const PANEL_LABELS = {
   uz: { "Wallpaper": "Fon rasmi", "Water": "Suv", "Appearance": "Ko‘rinish", "Interface": "Interfeys", "Style": "Uslub" }
 };
 Object.keys(PANEL_LABELS).forEach(language => Object.assign(I18N[language], PANEL_LABELS[language]));
+
+// Settings sync and the Storage panel.
+const SYNC_STORAGE_LABELS = {
+  ru: {
+    "Sync": "Синхронизация",
+    "Sync settings across computers": "Синхронизировать настройки между компьютерами",
+    "Sign in to your browser to carry your look to another computer.": "Войдите в браузер, чтобы перенести оформление на другой компьютер.",
+    "Keeps your colors, theme, font choice, language and widget layout in your browser account. Your wallpaper and uploaded font file stay on this computer.": "Хранит ваши цвета, тему, выбор шрифта, язык и расположение виджетов в аккаунте браузера. Обои и загруженный файл шрифта остаются на этом компьютере.",
+    "Colors, theme, font choice, language and widget layout are kept. Your wallpaper and font file stay on this computer.": "Сохраняются цвета, тема, выбор шрифта, язык и расположение виджетов. Обои и файл шрифта остаются на этом компьютере.",
+    "This browser does not offer sync here, so Tabby keeps everything on this computer.": "Этот браузер не поддерживает синхронизацию здесь, поэтому Tabby хранит всё на этом компьютере.",
+    "Your wallpaper, widgets and settings stay in this browser. If you turn on Sync, your colors, theme, font choice, language and widget layout are also kept in your browser account; your wallpaper and font file never leave this computer.": "Ваши обои, виджеты и настройки хранятся в этом браузере. Если включить синхронизацию, цвета, тема, выбор шрифта, язык и расположение виджетов также сохраняются в аккаунте браузера; обои и файл шрифта никогда не покидают этот компьютер.",
+    "Storage": "Хранилище",
+    "Checking what Tabby is using…": "Проверяем, сколько занимает Tabby…",
+    "Settings and widgets": "Настройки и виджеты",
+    "Colors, themes, notes and shortcuts": "Цвета, темы, заметки и ярлыки",
+    "No wallpaper set": "Обои не выбраны",
+    "No uploaded font": "Шрифт не загружен",
+    "Remove": "Удалить"
+  },
+  zh: {
+    "Sync": "同步",
+    "Sync settings across computers": "在多台电脑间同步设置",
+    "Sign in to your browser to carry your look to another computer.": "登录浏览器，即可把外观带到另一台电脑。",
+    "Keeps your colors, theme, font choice, language and widget layout in your browser account. Your wallpaper and uploaded font file stay on this computer.": "将你的颜色、主题、字体选择、语言和小组件布局保存在浏览器账号中。壁纸和上传的字体文件仍留在这台电脑上。",
+    "Colors, theme, font choice, language and widget layout are kept. Your wallpaper and font file stay on this computer.": "会保存颜色、主题、字体选择、语言和小组件布局。壁纸和字体文件留在这台电脑上。",
+    "This browser does not offer sync here, so Tabby keeps everything on this computer.": "此浏览器在此处不提供同步，因此 Tabby 会把所有内容保存在这台电脑上。",
+    "Your wallpaper, widgets and settings stay in this browser. If you turn on Sync, your colors, theme, font choice, language and widget layout are also kept in your browser account; your wallpaper and font file never leave this computer.": "你的壁纸、小组件和设置保存在此浏览器中。如果开启同步，颜色、主题、字体选择、语言和小组件布局也会保存在浏览器账号中；壁纸和字体文件从不离开这台电脑。",
+    "Storage": "存储",
+    "Checking what Tabby is using…": "正在检查 Tabby 占用的空间…",
+    "Settings and widgets": "设置与小组件",
+    "Colors, themes, notes and shortcuts": "颜色、主题、笔记和快捷方式",
+    "No wallpaper set": "未设置壁纸",
+    "No uploaded font": "未上传字体",
+    "Remove": "删除"
+  },
+  de: {
+    "Sync": "Synchronisierung",
+    "Sync settings across computers": "Einstellungen zwischen Computern synchronisieren",
+    "Sign in to your browser to carry your look to another computer.": "Melde dich im Browser an, um dein Aussehen auf einen anderen Computer zu übertragen.",
+    "Keeps your colors, theme, font choice, language and widget layout in your browser account. Your wallpaper and uploaded font file stay on this computer.": "Speichert Farben, Design, Schriftwahl, Sprache und Widget-Layout im Browserkonto. Hintergrundbild und hochgeladene Schriftdatei bleiben auf diesem Computer.",
+    "Colors, theme, font choice, language and widget layout are kept. Your wallpaper and font file stay on this computer.": "Farben, Design, Schriftwahl, Sprache und Widget-Layout werden gespeichert. Hintergrundbild und Schriftdatei bleiben auf diesem Computer.",
+    "This browser does not offer sync here, so Tabby keeps everything on this computer.": "Dieser Browser bietet hier keine Synchronisierung, deshalb behält Tabby alles auf diesem Computer.",
+    "Your wallpaper, widgets and settings stay in this browser. If you turn on Sync, your colors, theme, font choice, language and widget layout are also kept in your browser account; your wallpaper and font file never leave this computer.": "Hintergrundbild, Widgets und Einstellungen bleiben in diesem Browser. Wenn du die Synchronisierung einschaltest, werden Farben, Design, Schriftwahl, Sprache und Widget-Layout zusätzlich im Browserkonto gespeichert; Hintergrundbild und Schriftdatei verlassen diesen Computer nie.",
+    "Storage": "Speicher",
+    "Checking what Tabby is using…": "Es wird geprüft, wie viel Tabby belegt…",
+    "Settings and widgets": "Einstellungen und Widgets",
+    "Colors, themes, notes and shortcuts": "Farben, Designs, Notizen und Verknüpfungen",
+    "No wallpaper set": "Kein Hintergrundbild",
+    "No uploaded font": "Keine Schriftart hochgeladen",
+    "Remove": "Entfernen"
+  },
+  es: {
+    "Sync": "Sincronización",
+    "Sync settings across computers": "Sincronizar los ajustes entre equipos",
+    "Sign in to your browser to carry your look to another computer.": "Inicia sesión en el navegador para llevar tu aspecto a otro equipo.",
+    "Keeps your colors, theme, font choice, language and widget layout in your browser account. Your wallpaper and uploaded font file stay on this computer.": "Guarda tus colores, tema, fuente, idioma y disposición de widgets en tu cuenta del navegador. El fondo de pantalla y el archivo de fuente se quedan en este equipo.",
+    "Colors, theme, font choice, language and widget layout are kept. Your wallpaper and font file stay on this computer.": "Se guardan los colores, el tema, la fuente, el idioma y la disposición de widgets. El fondo y el archivo de fuente se quedan en este equipo.",
+    "This browser does not offer sync here, so Tabby keeps everything on this computer.": "Este navegador no ofrece sincronización aquí, así que Tabby guarda todo en este equipo.",
+    "Your wallpaper, widgets and settings stay in this browser. If you turn on Sync, your colors, theme, font choice, language and widget layout are also kept in your browser account; your wallpaper and font file never leave this computer.": "Tu fondo de pantalla, tus widgets y tus ajustes se quedan en este navegador. Si activas la sincronización, tus colores, tema, fuente, idioma y disposición de widgets también se guardan en tu cuenta del navegador; el fondo y el archivo de fuente nunca salen de este equipo.",
+    "Storage": "Almacenamiento",
+    "Checking what Tabby is using…": "Comprobando cuánto ocupa Tabby…",
+    "Settings and widgets": "Ajustes y widgets",
+    "Colors, themes, notes and shortcuts": "Colores, temas, notas y atajos",
+    "No wallpaper set": "Sin fondo de pantalla",
+    "No uploaded font": "Sin fuente subida",
+    "Remove": "Quitar"
+  },
+  fr: {
+    "Sync": "Synchronisation",
+    "Sync settings across computers": "Synchroniser les réglages entre ordinateurs",
+    "Sign in to your browser to carry your look to another computer.": "Connectez-vous à votre navigateur pour emporter votre apparence sur un autre ordinateur.",
+    "Keeps your colors, theme, font choice, language and widget layout in your browser account. Your wallpaper and uploaded font file stay on this computer.": "Conserve vos couleurs, votre thème, votre police, votre langue et la disposition des widgets dans votre compte du navigateur. Le fond d’écran et le fichier de police restent sur cet ordinateur.",
+    "Colors, theme, font choice, language and widget layout are kept. Your wallpaper and font file stay on this computer.": "Les couleurs, le thème, la police, la langue et la disposition des widgets sont conservés. Le fond d’écran et le fichier de police restent sur cet ordinateur.",
+    "This browser does not offer sync here, so Tabby keeps everything on this computer.": "Ce navigateur ne propose pas de synchronisation ici, donc Tabby garde tout sur cet ordinateur.",
+    "Your wallpaper, widgets and settings stay in this browser. If you turn on Sync, your colors, theme, font choice, language and widget layout are also kept in your browser account; your wallpaper and font file never leave this computer.": "Votre fond d’écran, vos widgets et vos réglages restent dans ce navigateur. Si vous activez la synchronisation, vos couleurs, thème, police, langue et disposition des widgets sont aussi conservés dans votre compte du navigateur ; le fond d’écran et le fichier de police ne quittent jamais cet ordinateur.",
+    "Storage": "Stockage",
+    "Checking what Tabby is using…": "Vérification de l’espace utilisé par Tabby…",
+    "Settings and widgets": "Réglages et widgets",
+    "Colors, themes, notes and shortcuts": "Couleurs, thèmes, notes et raccourcis",
+    "No wallpaper set": "Aucun fond d’écran",
+    "No uploaded font": "Aucune police importée",
+    "Remove": "Retirer"
+  },
+  tr: {
+    "Sync": "Eşitleme",
+    "Sync settings across computers": "Ayarları bilgisayarlar arasında eşitle",
+    "Sign in to your browser to carry your look to another computer.": "Görünümünü başka bir bilgisayara taşımak için tarayıcına giriş yap.",
+    "Keeps your colors, theme, font choice, language and widget layout in your browser account. Your wallpaper and uploaded font file stay on this computer.": "Renklerini, temanı, yazı tipi seçimini, dilini ve widget düzenini tarayıcı hesabında saklar. Duvar kağıdın ve yüklediğin yazı tipi dosyası bu bilgisayarda kalır.",
+    "Colors, theme, font choice, language and widget layout are kept. Your wallpaper and font file stay on this computer.": "Renkler, tema, yazı tipi seçimi, dil ve widget düzeni saklanır. Duvar kağıdı ve yazı tipi dosyası bu bilgisayarda kalır.",
+    "This browser does not offer sync here, so Tabby keeps everything on this computer.": "Bu tarayıcı burada eşitleme sunmuyor, bu yüzden Tabby her şeyi bu bilgisayarda tutar.",
+    "Your wallpaper, widgets and settings stay in this browser. If you turn on Sync, your colors, theme, font choice, language and widget layout are also kept in your browser account; your wallpaper and font file never leave this computer.": "Duvar kağıdın, widget’ların ve ayarların bu tarayıcıda kalır. Eşitlemeyi açarsan renklerin, teman, yazı tipi seçimin, dilin ve widget düzenin de tarayıcı hesabında saklanır; duvar kağıdın ve yazı tipi dosyan bu bilgisayardan hiç ayrılmaz.",
+    "Storage": "Depolama",
+    "Checking what Tabby is using…": "Tabby’nin ne kadar yer kullandığı kontrol ediliyor…",
+    "Settings and widgets": "Ayarlar ve widget’lar",
+    "Colors, themes, notes and shortcuts": "Renkler, temalar, notlar ve kısayollar",
+    "No wallpaper set": "Duvar kağıdı yok",
+    "No uploaded font": "Yüklenen yazı tipi yok",
+    "Remove": "Kaldır"
+  },
+  uz: {
+    "Sync": "Sinxronlash",
+    "Sync settings across computers": "Sozlamalarni kompyuterlar orasida sinxronlash",
+    "Sign in to your browser to carry your look to another computer.": "Ko‘rinishingizni boshqa kompyuterga olib o‘tish uchun brauzeringizga kiring.",
+    "Keeps your colors, theme, font choice, language and widget layout in your browser account. Your wallpaper and uploaded font file stay on this computer.": "Ranglaringiz, mavzuingiz, shrift tanlovingiz, tilingiz va vidjetlar joylashuvini brauzer hisobingizda saqlaydi. Fon rasmingiz va yuklangan shrift fayli shu kompyuterda qoladi.",
+    "Colors, theme, font choice, language and widget layout are kept. Your wallpaper and font file stay on this computer.": "Ranglar, mavzu, shrift tanlovi, til va vidjetlar joylashuvi saqlanadi. Fon rasmi va shrift fayli shu kompyuterda qoladi.",
+    "This browser does not offer sync here, so Tabby keeps everything on this computer.": "Bu brauzer bu yerda sinxronlashni taklif qilmaydi, shuning uchun Tabby hamma narsani shu kompyuterda saqlaydi.",
+    "Your wallpaper, widgets and settings stay in this browser. If you turn on Sync, your colors, theme, font choice, language and widget layout are also kept in your browser account; your wallpaper and font file never leave this computer.": "Fon rasmingiz, vidjetlaringiz va sozlamalaringiz shu brauzerda qoladi. Sinxronlashni yoqsangiz, ranglaringiz, mavzuingiz, shrift tanlovingiz, tilingiz va vidjetlar joylashuvi ham brauzer hisobingizda saqlanadi; fon rasmi va shrift fayli bu kompyuterdan hech qachon chiqmaydi.",
+    "Storage": "Xotira",
+    "Checking what Tabby is using…": "Tabby qancha joy egallagani tekshirilmoqda…",
+    "Settings and widgets": "Sozlamalar va vidjetlar",
+    "Colors, themes, notes and shortcuts": "Ranglar, mavzular, eslatmalar va yorliqlar",
+    "No wallpaper set": "Fon rasmi tanlanmagan",
+    "No uploaded font": "Shrift yuklanmagan",
+    "Remove": "Olib tashlash"
+  }
+};
+Object.keys(SYNC_STORAGE_LABELS).forEach(language => Object.assign(I18N[language], SYNC_STORAGE_LABELS[language]));
+
+// The Storage total, with the two sizes filled in.
+const STORAGE_TOTAL_LABELS = {
+  ru: {
+    "{used} used of about {quota} available in this browser.": "{used} занято из примерно {quota} доступных в этом браузере.",
+    "{used} used in this browser.": "{used} занято в этом браузере."
+  },
+  zh: {
+    "{used} used of about {quota} available in this browser.": "已使用 {used}，此浏览器约有 {quota} 可用。",
+    "{used} used in this browser.": "此浏览器已使用 {used}。"
+  },
+  de: {
+    "{used} used of about {quota} available in this browser.": "{used} von etwa {quota} in diesem Browser belegt.",
+    "{used} used in this browser.": "{used} in diesem Browser belegt."
+  },
+  es: {
+    "{used} used of about {quota} available in this browser.": "{used} usados de unos {quota} disponibles en este navegador.",
+    "{used} used in this browser.": "{used} usados en este navegador."
+  },
+  fr: {
+    "{used} used of about {quota} available in this browser.": "{used} utilisés sur environ {quota} disponibles dans ce navigateur.",
+    "{used} used in this browser.": "{used} utilisés dans ce navigateur."
+  },
+  tr: {
+    "{used} used of about {quota} available in this browser.": "Bu tarayıcıda yaklaşık {quota} alanın {used} kadarı kullanılıyor.",
+    "{used} used in this browser.": "Bu tarayıcıda {used} kullanılıyor."
+  },
+  uz: {
+    "{used} used of about {quota} available in this browser.": "Bu brauzerda mavjud taxminan {quota} dan {used} ishlatilgan.",
+    "{used} used in this browser.": "Bu brauzerda {used} ishlatilgan."
+  }
+};
+Object.keys(STORAGE_TOTAL_LABELS).forEach(language => Object.assign(I18N[language], STORAGE_TOTAL_LABELS[language]));
+
+// What stays behind when a synced record has to be trimmed, and its item names.
+const SYNC_TRIM_LABELS = {
+  ru: {
+    "Too large to sync, so kept on this computer: {items}.": "Слишком много для синхронизации, поэтому остаётся на этом компьютере: {items}.",
+    "your widget layout": "расположение виджетов",
+    "your saved themes": "сохранённые темы",
+    "your font choice": "выбор шрифта",
+    "your site icon choice": "выбор иконок сайтов",
+    "your auto-hide choice": "выбор автоскрытия",
+    "your language": "язык"
+  },
+  zh: {
+    "Too large to sync, so kept on this computer: {items}.": "内容太大，无法同步，因此保留在这台电脑上：{items}。",
+    "your widget layout": "小组件布局",
+    "your saved themes": "已保存的主题",
+    "your font choice": "字体选择",
+    "your site icon choice": "站点图标设置",
+    "your auto-hide choice": "自动隐藏设置",
+    "your language": "语言"
+  },
+  de: {
+    "Too large to sync, so kept on this computer: {items}.": "Zu groß für die Synchronisierung, bleibt daher auf diesem Computer: {items}.",
+    "your widget layout": "dein Widget-Layout",
+    "your saved themes": "deine gespeicherten Designs",
+    "your font choice": "deine Schriftwahl",
+    "your site icon choice": "deine Symbolwahl",
+    "your auto-hide choice": "deine Wahl zum automatischen Ausblenden",
+    "your language": "deine Sprache"
+  },
+  es: {
+    "Too large to sync, so kept on this computer: {items}.": "Demasiado grande para sincronizar, así que se queda en este equipo: {items}.",
+    "your widget layout": "la disposición de tus widgets",
+    "your saved themes": "tus temas guardados",
+    "your font choice": "tu elección de fuente",
+    "your site icon choice": "tu elección de iconos",
+    "your auto-hide choice": "tu elección de ocultación automática",
+    "your language": "tu idioma"
+  },
+  fr: {
+    "Too large to sync, so kept on this computer: {items}.": "Trop volumineux pour la synchronisation, donc conservé sur cet ordinateur : {items}.",
+    "your widget layout": "la disposition de vos widgets",
+    "your saved themes": "vos thèmes enregistrés",
+    "your font choice": "votre choix de police",
+    "your site icon choice": "votre choix d’icônes",
+    "your auto-hide choice": "votre choix de masquage automatique",
+    "your language": "votre langue"
+  },
+  tr: {
+    "Too large to sync, so kept on this computer: {items}.": "Eşitlemek için çok büyük, bu yüzden bu bilgisayarda kalıyor: {items}.",
+    "your widget layout": "widget düzenin",
+    "your saved themes": "kayıtlı temaların",
+    "your font choice": "yazı tipi seçimin",
+    "your site icon choice": "site simgesi seçimin",
+    "your auto-hide choice": "otomatik gizleme seçimin",
+    "your language": "dilin"
+  },
+  uz: {
+    "Too large to sync, so kept on this computer: {items}.": "Sinxronlash uchun juda katta, shuning uchun shu kompyuterda qoladi: {items}.",
+    "your widget layout": "vidjetlar joylashuvi",
+    "your saved themes": "saqlangan mavzular",
+    "your font choice": "shrift tanlovi",
+    "your site icon choice": "sayt belgisi tanlovi",
+    "your auto-hide choice": "avtomatik yashirish tanlovi",
+    "your language": "til"
+  }
+};
+Object.keys(SYNC_TRIM_LABELS).forEach(language => Object.assign(I18N[language], SYNC_TRIM_LABELS[language]));
+
+// Text built after the page was translated (the Storage rows) asks for its translation here.
+function translateText(text) {
+  const language = document.documentElement.lang || 'en';
+  const dict = I18N[language];
+  return (dict && dict[text]) || text;
+}

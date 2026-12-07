@@ -1758,12 +1758,21 @@ const WIDGET_TYPES = {
   timer: { label: 'Timer', minWidth: 180, minHeight: 110, defaultName: 'Timer' },
   'timer-v3': { label: 'Timer (dark)', minWidth: 220, minHeight: 220, defaultName: 'Timer' },
   weather: { label: 'Weather', minWidth: 180, minHeight: 80, defaultName: 'Weather' },
-  notes: { label: 'Notes', minWidth: 220, minHeight: 150, defaultName: 'Notes' }
+  notes: { label: 'Notes', minWidth: 220, minHeight: 150, defaultName: 'Notes' },
+  todo: { label: 'To-do list', minWidth: 200, minHeight: 120, defaultName: 'To-do' },
+  countdown: { label: 'Countdown', minWidth: 200, minHeight: 120, defaultName: 'Countdown' },
+  calendar: { label: 'Calendar', minWidth: 210, minHeight: 190, defaultName: 'Calendar' },
+  worldclock: { label: 'World clock', minWidth: 180, minHeight: 90, defaultName: 'World clock' },
+  sun: { label: 'Sunrise and sunset', minWidth: 180, minHeight: 100, defaultName: 'Sun' },
+  habits: { label: 'Habits', minWidth: 210, minHeight: 120, defaultName: 'Habits' },
+  quote: { label: 'Quote', minWidth: 200, minHeight: 100, defaultName: 'Quote' },
+  pomostats: { label: 'Focus stats', minWidth: 200, minHeight: 130, defaultName: 'Focus stats' }
 };
 const NOTES_MAX = 20;
 const NOTE_CHARS = 20000;
 const isTimerType = type => type === 'timer' || type === 'timer-v3';
-const isSimpleType = type => type === 'clock' || type === 'search' || isTimerType(type) || type === 'weather' || type === 'notes';
+const LIST_WIDGET_TYPES = ['todo', 'countdown', 'calendar', 'worldclock', 'sun', 'habits', 'quote', 'pomostats'];
+const isSimpleType = type => type === 'clock' || type === 'search' || isTimerType(type) || type === 'weather' || type === 'notes' || LIST_WIDGET_TYPES.includes(type);
 const isFavoritesType = type => type === 'favorites' || type === 'favorites-v2';
 
 function clockOptions(widget) {
@@ -1941,6 +1950,7 @@ function tickClocks() {
     const body = card.querySelector('.clock-body');
     if (widget && body) updateClock(widget, body);
   });
+  tickWorldClocks();
 }
 
 function buildClockBody(widget) {
@@ -2096,6 +2106,7 @@ function tickTimers() {
       if (timerOptions(widget).sound) timerBeep();
       if (timerOptions(widget).notify) timerDesktopNotification(widget, completedMode);
       celebrate(card);
+      if (completedMode === 'focus') recordFocusSession();
     }
     if (body.classList.contains('timer3-body')) paintTimer3(widget, body);
     else paintTimer(widget, body);
@@ -2523,7 +2534,9 @@ function parseWeather(json) {
   const daily = json?.daily;
   const high = Array.isArray(daily?.temperature_2m_max) ? daily.temperature_2m_max[0] : undefined;
   const low = Array.isArray(daily?.temperature_2m_min) ? daily.temperature_2m_min[0] : undefined;
-  const data = { temp: current?.temperature_2m, code: current?.weather_code, isDay: current?.is_day === 1, high, low };
+  const sunrise = Array.isArray(daily?.sunrise) ? daily.sunrise[0] : undefined;
+  const sunset = Array.isArray(daily?.sunset) ? daily.sunset[0] : undefined;
+  const data = { temp: current?.temperature_2m, code: current?.weather_code, isDay: current?.is_day === 1, high, low, sunrise, sunset };
   const sensible = value => Number.isFinite(value) && value > -100 && value < 70;
   if (![data.temp, data.high, data.low].every(sensible) || !Number.isInteger(data.code) || data.code < 0 || data.code > 99) {
     throw new Error('Unexpected weather data');
@@ -2535,7 +2548,7 @@ async function requestWeather(lat, lon) {
   const url = new URL('https://api.open-meteo.com/v1/forecast');
   url.search = new URLSearchParams({
     latitude: String(lat), longitude: String(lon),
-    current: 'temperature_2m,weather_code,is_day', daily: 'temperature_2m_max,temperature_2m_min',
+    current: 'temperature_2m,weather_code,is_day', daily: 'temperature_2m_max,temperature_2m_min,sunrise,sunset',
     timezone: 'auto', forecast_days: '1'
   }).toString();
   let lastError;
@@ -2810,6 +2823,740 @@ async function geocodeCity(query) {
   })).filter(item => item.name && Number.isFinite(item.lat) && Number.isFinite(item.lon) && Math.abs(item.lat) <= 90 && Math.abs(item.lon) <= 180);
 }
 
+// ---- List widgets: to-do, countdown, calendar, world clock, sun, habits, quote, focus
+const TODO_MAX = 40;
+const TODO_CHARS = 200;
+const COUNTDOWN_MAX = 4;
+const HABITS_MAX = 5;
+const FOCUS_LOG_KEY = 'tabby-focus-log';
+
+function widgetUid(prefix) {
+  return `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+}
+
+// Local calendar day as YYYY-MM-DD, so a habit tick or a focus session belongs to
+// the day the person actually had, not to a UTC day that ends in the afternoon.
+function dateKey(date = new Date()) {
+  const d = new Date(date.getTime());
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function shiftDays(date, days) {
+  const next = new Date(date.getTime());
+  next.setDate(next.getDate() + days);
+  return next;
+}
+
+function widgetHint(text) {
+  const note = document.createElement('p');
+  note.className = 'widget-hint';
+  note.textContent = text;
+  return note;
+}
+
+function localTimeZone() {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; }
+}
+
+// To-do ----------------------------------------------------------------
+function todoItems(widget) {
+  if (!Array.isArray(widget.options?.items)) widget.options = { ...widget.options, items: [] };
+  return widget.options.items;
+}
+
+function buildTodoBody(widget) {
+  const body = document.createElement('div');
+  body.className = 'todo-body';
+  const list = document.createElement('ul');
+  list.className = 'todo-list';
+  const form = document.createElement('form');
+  form.className = 'todo-add';
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.maxLength = TODO_CHARS;
+  input.autocomplete = 'off';
+  input.placeholder = 'Add a task';
+  input.setAttribute('aria-label', `Add a task to ${widget.name}`);
+  const add = document.createElement('button');
+  add.type = 'submit';
+  add.className = 'todo-add-button';
+  add.textContent = '+';
+  add.title = 'Add task';
+  add.setAttribute('aria-label', 'Add task');
+  form.append(input, add);
+  body.append(list, form);
+
+  const paint = () => {
+    const items = todoItems(widget);
+    list.replaceChildren();
+    if (!items.length) list.append(widgetHint('Nothing to do yet. Add a task below.'));
+    items.forEach(item => {
+      const row = document.createElement('li');
+      row.className = 'todo-item';
+      row.classList.toggle('done', item.done);
+      const label = document.createElement('label');
+      label.className = 'todo-label';
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = Boolean(item.done);
+      box.addEventListener('change', () => {
+        item.done = box.checked;
+        persistWidgets();
+        paint();
+      });
+      const text = document.createElement('span');
+      text.className = 'todo-text';
+      text.textContent = item.text;
+      label.append(box, text);
+      const del = document.createElement('button');
+      del.className = 'todo-delete';
+      del.type = 'button';
+      del.textContent = '×';
+      del.title = 'Delete task';
+      del.setAttribute('aria-label', `Delete ${item.text}`);
+      del.addEventListener('click', () => {
+        widget.options.items = todoItems(widget).filter(entry => entry.id !== item.id);
+        persistWidgets();
+        paint();
+      });
+      row.append(label, del);
+      list.append(row);
+    });
+    const left = items.filter(item => !item.done).length;
+    if (items.length) list.dataset.count = `${left} left`;
+    form.hidden = items.length >= TODO_MAX;
+  };
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const text = input.value.trim().slice(0, TODO_CHARS);
+    if (!text) { input.focus(); return; }
+    const items = todoItems(widget);
+    if (items.length >= TODO_MAX) return;
+    items.push({ id: widgetUid('t'), text, done: false });
+    input.value = '';
+    persistWidgets();
+    paint();
+    input.focus();
+  });
+  paint();
+  return body;
+}
+
+// Countdown ------------------------------------------------------------
+function countdownEvents(widget) {
+  if (!Array.isArray(widget.options?.events)) widget.options = { ...widget.options, events: [] };
+  return widget.options.events;
+}
+
+function daysUntil(dateText) {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateText || ''));
+  if (!parts) return null;
+  const target = Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]));
+  const now = new Date();
+  return Math.round((target - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+}
+
+function countdownLabel(days) {
+  if (days === null) return '';
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Tomorrow';
+  if (days === -1) return 'Yesterday';
+  return days > 1 ? `in ${days} days` : `${Math.abs(days)} days ago`;
+}
+
+function buildCountdownBody(widget) {
+  const body = document.createElement('div');
+  body.className = 'countdown-body';
+  const list = document.createElement('div');
+  list.className = 'countdown-list';
+  const form = document.createElement('form');
+  form.className = 'countdown-add';
+  const name = document.createElement('input');
+  name.type = 'text';
+  name.maxLength = 40;
+  name.autocomplete = 'off';
+  name.placeholder = 'What is coming up?';
+  name.setAttribute('aria-label', 'Countdown name');
+  const date = document.createElement('input');
+  date.type = 'date';
+  date.setAttribute('aria-label', 'Countdown date');
+  const add = document.createElement('button');
+  add.type = 'submit';
+  add.className = 'countdown-add-button';
+  add.textContent = '+';
+  add.title = 'Add countdown';
+  add.setAttribute('aria-label', 'Add countdown');
+  form.append(name, date, add);
+  body.append(list, form);
+
+  const paint = () => {
+    const events = countdownEvents(widget);
+    list.replaceChildren();
+    if (!events.length) list.append(widgetHint('Add a date to count down to it.'));
+    events.forEach(item => {
+      const days = daysUntil(item.date);
+      const row = document.createElement('div');
+      row.className = 'countdown-row';
+      const badge = document.createElement('span');
+      badge.className = 'countdown-days';
+      badge.textContent = days === null ? '—' : days === 0 ? 'Today' : String(Math.abs(days));
+      const main = document.createElement('span');
+      main.className = 'countdown-main';
+      const title = document.createElement('span');
+      title.className = 'countdown-name';
+      title.textContent = item.name;
+      const when = document.createElement('span');
+      when.className = 'countdown-when';
+      when.textContent = countdownLabel(days);
+      main.append(title, when);
+      const change = document.createElement('input');
+      change.type = 'date';
+      change.className = 'countdown-date';
+      change.value = /^\d{4}-\d{2}-\d{2}$/.test(item.date) ? item.date : '';
+      change.setAttribute('aria-label', `Date for ${item.name}`);
+      change.addEventListener('change', () => {
+        item.date = /^\d{4}-\d{2}-\d{2}$/.test(change.value) ? change.value : '';
+        persistWidgets();
+        paint();
+      });
+      const del = document.createElement('button');
+      del.className = 'countdown-delete';
+      del.type = 'button';
+      del.textContent = '×';
+      del.title = 'Delete countdown';
+      del.setAttribute('aria-label', `Delete countdown ${item.name}`);
+      del.addEventListener('click', () => {
+        widget.options.events = countdownEvents(widget).filter(entry => entry.id !== item.id);
+        persistWidgets();
+        paint();
+      });
+      row.append(badge, main, change, del);
+      list.append(row);
+    });
+    form.hidden = events.length >= COUNTDOWN_MAX;
+  };
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const title = name.value.trim().slice(0, 40) || 'Countdown';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date.value)) { name.focus(); return; }
+    const events = countdownEvents(widget);
+    if (events.length >= COUNTDOWN_MAX) return;
+    events.push({ id: widgetUid('c'), name: title, date: date.value });
+    name.value = '';
+    date.value = '';
+    persistWidgets();
+    paint();
+    name.focus();
+  });
+  paint();
+  return body;
+}
+
+// Calendar ---------------------------------------------------------------
+function buildCalendarBody(widget) {
+  const body = document.createElement('div');
+  body.className = 'calendar-body';
+  const head = document.createElement('div');
+  head.className = 'calendar-head';
+  const title = document.createElement('span');
+  title.className = 'calendar-title';
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.className = 'calendar-nav';
+  back.textContent = '‹';
+  back.title = 'Previous month';
+  back.setAttribute('aria-label', 'Previous month');
+  const next = document.createElement('button');
+  next.type = 'button';
+  next.className = 'calendar-nav';
+  next.textContent = '›';
+  next.title = 'Next month';
+  next.setAttribute('aria-label', 'Next month');
+  head.append(back, title, next);
+  const gridWrap = document.createElement('div');
+  gridWrap.className = 'calendar-grid';
+  body.append(head, gridWrap);
+  let cursor = new Date();
+  cursor = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
+  const lang = document.documentElement.lang || undefined;
+
+  const paint = () => {
+    const year = cursor.getFullYear();
+    const month = cursor.getMonth();
+    title.textContent = new Intl.DateTimeFormat(lang, { month: 'long', year: 'numeric' }).format(cursor);
+    const cells = [];
+    // Monday first: 1 January 2024 was a Monday, which is a stable anchor.
+    for (let index = 0; index < 7; index += 1) {
+      const cell = document.createElement('span');
+      cell.className = 'calendar-weekday';
+      cell.textContent = new Intl.DateTimeFormat(lang, { weekday: 'narrow' }).format(new Date(2024, 0, 1 + index));
+      cells.push(cell);
+    }
+    const first = new Date(year, month, 1).getDay();
+    const lead = (first + 6) % 7;
+    for (let index = 0; index < lead; index += 1) {
+      const blank = document.createElement('span');
+      blank.className = 'calendar-day blank';
+      cells.push(blank);
+    }
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const today = dateKey();
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const cell = document.createElement('span');
+      cell.className = 'calendar-day';
+      const cellDate = new Date(year, month, day);
+      cell.textContent = String(day);
+      if (dateKey(cellDate) === today) {
+        cell.classList.add('today');
+        cell.setAttribute('aria-current', 'date');
+      }
+      if (cellDate.getDay() === 0 || cellDate.getDay() === 6) cell.classList.add('weekend');
+      cells.push(cell);
+    }
+    gridWrap.replaceChildren(...cells);
+    gridWrap.setAttribute('aria-label', `${title.textContent} calendar`);
+  };
+  back.addEventListener('click', () => { cursor = new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1); paint(); });
+  next.addEventListener('click', () => { cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1); paint(); });
+  paint();
+  return body;
+}
+
+// World clock --------------------------------------------------------------
+const WORLD_ZONES = ['UTC', 'Europe/London', 'Europe/Berlin', 'Europe/Istanbul', 'Europe/Moscow', 'Africa/Cairo',
+  'Asia/Dubai', 'Asia/Karachi', 'Asia/Kolkata', 'Asia/Shanghai', 'Asia/Tokyo', 'Australia/Sydney',
+  'America/New_York', 'America/Chicago', 'America/Los_Angeles', 'America/Sao_Paulo'];
+
+function worldZones(widget) {
+  if (!Array.isArray(widget.options?.zones)) widget.options = { ...widget.options, zones: [localTimeZone()] };
+  return widget.options.zones;
+}
+
+function zoneLabel(zone) {
+  if (zone === 'UTC') return 'UTC';
+  const parts = String(zone).split('/');
+  return (parts[parts.length - 1] || zone).replace(/_/g, ' ');
+}
+
+function zoneClockText(zone) {
+  try {
+    const parts = new Intl.DateTimeFormat(undefined, { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
+    const get = type => parts.find(part => part.type === type)?.value || '';
+    return `${get('hour')}:${get('minute')}`;
+  } catch { return '--:--'; }
+}
+
+function buildWorldClockBody(widget) {
+  const body = document.createElement('div');
+  body.className = 'wclock-body';
+  const list = document.createElement('div');
+  list.className = 'wclock-list';
+  const form = document.createElement('form');
+  form.className = 'wclock-add';
+  const select = document.createElement('select');
+  select.setAttribute('aria-label', 'Add a city');
+  WORLD_ZONES.forEach(zone => {
+    const option = document.createElement('option');
+    option.value = zone;
+    option.textContent = zoneLabel(zone);
+    select.append(option);
+  });
+  const add = document.createElement('button');
+  add.type = 'submit';
+  add.className = 'wclock-add-button';
+  add.textContent = '+';
+  add.title = 'Add a city';
+  add.setAttribute('aria-label', 'Add a city');
+  form.append(select, add);
+  body.append(list, form);
+
+  const paint = () => {
+    list.replaceChildren();
+    worldZones(widget).forEach(zone => {
+      const row = document.createElement('div');
+      row.className = 'wclock-row';
+      const name = document.createElement('span');
+      name.className = 'wclock-name';
+      name.textContent = zoneLabel(zone);
+      const time = document.createElement('span');
+      time.className = 'wclock-time';
+      time.dataset.zone = zone;
+      time.textContent = zoneClockText(zone);
+      const del = document.createElement('button');
+      del.className = 'wclock-delete';
+      del.type = 'button';
+      del.textContent = '×';
+      del.title = `Remove ${zoneLabel(zone)}`;
+      del.setAttribute('aria-label', `Remove ${zoneLabel(zone)}`);
+      del.addEventListener('click', () => {
+        widget.options.zones = worldZones(widget).filter(entry => entry !== zone);
+        persistWidgets();
+        paint();
+      });
+      row.append(name, time, del);
+      list.append(row);
+    });
+    if (!worldZones(widget).length) list.append(widgetHint('Add a city to see the time there.'));
+  };
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const zones = worldZones(widget);
+    if (zones.includes(select.value) || zones.length >= 5) return;
+    widget.options.zones = [...zones, select.value];
+    persistWidgets();
+    paint();
+  });
+  paint();
+  return body;
+}
+
+function tickWorldClocks() {
+  widgetLayer.querySelectorAll('.home-folder[data-widget-type="worldclock"]:not([hidden]) .wclock-time').forEach(time => {
+    time.textContent = zoneClockText(time.dataset.zone);
+  });
+}
+
+// Sunrise and sunset -----------------------------------------------------
+function sunRow(label) {
+  const row = document.createElement('div');
+  row.className = 'sun-row';
+  const name = document.createElement('span');
+  name.className = 'sun-row-label';
+  name.textContent = label;
+  const value = document.createElement('span');
+  value.className = 'sun-row-value';
+  value.textContent = '—';
+  row.append(name, value);
+  return { row, value };
+}
+
+function sunTimeText(iso) {
+  const match = /T(\d{2}:\d{2})/.exec(String(iso || ''));
+  return match ? match[1] : '';
+}
+
+function daylightText(sunrise, sunset) {
+  const toMinutes = iso => {
+    const match = /T(\d{2}):(\d{2})/.exec(String(iso || ''));
+    return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+  };
+  const start = toMinutes(sunrise);
+  const end = toMinutes(sunset);
+  if (start === null || end === null || end <= start) return '';
+  const minutes = end - start;
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`;
+}
+
+function buildSunBody(widget) {
+  const body = document.createElement('div');
+  body.className = 'sun-body';
+  let searching = weatherOptions(widget).lat === null;
+  let token = 0;
+
+  const citySearch = () => {
+    const form = document.createElement('form');
+    form.className = 'sun-search';
+    const input = document.createElement('input');
+    input.type = 'search';
+    input.autocomplete = 'off';
+    input.placeholder = 'City';
+    input.setAttribute('aria-label', 'City for sunrise and sunset');
+    const go = document.createElement('button');
+    go.type = 'submit';
+    go.textContent = 'Find';
+    form.append(input, go);
+    const results = document.createElement('div');
+    results.className = 'sun-results';
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const query = input.value.trim();
+      if (!query) { input.focus(); return; }
+      results.replaceChildren(widgetHint('Looking for that city…'));
+      const found = await geocodeCity(query).catch(() => []);
+      if (!body.isConnected) return;
+      if (!found.length) { results.replaceChildren(widgetHint('No city found. Try another name.')); return; }
+      results.replaceChildren(...found.map(city => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'sun-city';
+        button.textContent = city.detail ? `${city.name}, ${city.detail}` : city.name;
+        button.addEventListener('click', () => {
+          widget.options = { ...widget.options, city: city.name, lat: city.lat, lon: city.lon };
+          persistWidgets();
+          searching = false;
+          paint();
+        });
+        return button;
+      }));
+    });
+    return [form, results];
+  };
+
+  const paint = async () => {
+    const mine = (token += 1);
+    const options = weatherOptions(widget);
+    body.replaceChildren();
+    if (searching || options.lat === null) {
+      body.append(widgetHint('Choose a city for sunrise and sunset.'), ...citySearch());
+      return;
+    }
+    const head = document.createElement('div');
+    head.className = 'sun-head';
+    const city = document.createElement('span');
+    city.className = 'sun-city-name';
+    city.textContent = options.city;
+    const change = document.createElement('button');
+    change.type = 'button';
+    change.className = 'sun-change';
+    change.textContent = 'Change';
+    change.setAttribute('aria-label', 'Choose another city');
+    change.addEventListener('click', () => { searching = true; paint(); });
+    head.append(city, change);
+    const sunrise = sunRow('Sunrise');
+    const sunset = sunRow('Sunset');
+    const daylight = sunRow('Daylight');
+    const grid = document.createElement('div');
+    grid.className = 'sun-times';
+    grid.append(sunrise.row, sunset.row, daylight.row);
+    body.append(head, grid);
+    const key = weatherKey(options.lat, options.lon);
+    try {
+      const cached = readWeatherCache()[key]?.data;
+      let data = cached?.sunrise && cached?.sunset ? cached : await fetchWeather(options.lat, options.lon);
+      if (!data.sunrise || !data.sunset) {
+        data = await requestWeather(options.lat, options.lon);
+        writeWeatherCache(key, data);
+      }
+      if (!body.isConnected || mine !== token) return;
+      sunrise.value.textContent = sunTimeText(data.sunrise) || '—';
+      sunset.value.textContent = sunTimeText(data.sunset) || '—';
+      daylight.value.textContent = daylightText(data.sunrise, data.sunset) || '—';
+    } catch {
+      if (!body.isConnected || mine !== token) return;
+      grid.replaceWith(widgetHint(navigator.onLine === false ? 'You are offline. Sunrise and sunset update when you are back online.' : 'Sunrise and sunset are unavailable right now.'));
+    }
+  };
+  paint();
+  return body;
+}
+
+// Habits ------------------------------------------------------------------
+function habitEntries(widget) {
+  if (!Array.isArray(widget.options?.habits)) widget.options = { ...widget.options, habits: [] };
+  return widget.options.habits;
+}
+
+function buildHabitsBody(widget) {
+  const body = document.createElement('div');
+  body.className = 'habits-body';
+  const list = document.createElement('div');
+  list.className = 'habits-list';
+  const form = document.createElement('form');
+  form.className = 'habits-add';
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.maxLength = 32;
+  input.autocomplete = 'off';
+  input.placeholder = 'New habit';
+  input.setAttribute('aria-label', 'New habit');
+  const add = document.createElement('button');
+  add.type = 'submit';
+  add.className = 'habits-add-button';
+  add.textContent = '+';
+  add.title = 'Add habit';
+  add.setAttribute('aria-label', 'Add habit');
+  form.append(input, add);
+  body.append(list, form);
+  const lang = document.documentElement.lang || undefined;
+
+  const paint = () => {
+    const habits = habitEntries(widget);
+    list.replaceChildren();
+    if (!habits.length) list.append(widgetHint('Add a habit and tick the days you keep it.'));
+    habits.forEach(habit => {
+      const row = document.createElement('div');
+      row.className = 'habit-row';
+      const name = document.createElement('span');
+      name.className = 'habit-name';
+      name.textContent = habit.name;
+      name.title = habit.name;
+      const streak = document.createElement('span');
+      streak.className = 'habit-streak';
+      let run = 0;
+      for (let back = 0; back < 60; back += 1) {
+        if (habit.days.includes(dateKey(shiftDays(new Date(), -back)))) run += 1; else break;
+      }
+      streak.textContent = run ? `${run}` : '';
+      streak.title = run ? `${run} day streak` : '';
+      const del = document.createElement('button');
+      del.className = 'habit-delete';
+      del.type = 'button';
+      del.textContent = '×';
+      del.title = `Delete ${habit.name}`;
+      del.setAttribute('aria-label', `Delete ${habit.name}`);
+      del.addEventListener('click', () => {
+        widget.options.habits = habitEntries(widget).filter(entry => entry.id !== habit.id);
+        persistWidgets();
+        paint();
+      });
+      const dots = document.createElement('div');
+      dots.className = 'habit-days';
+      for (let offset = 6; offset >= 0; offset -= 1) {
+        const day = shiftDays(new Date(), -offset);
+        const key = dateKey(day);
+        const done = habit.days.includes(key);
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = 'habit-day';
+        dot.classList.toggle('done', done);
+        dot.classList.toggle('today', offset === 0);
+        dot.textContent = new Intl.DateTimeFormat(lang, { weekday: 'narrow' }).format(day);
+        dot.setAttribute('aria-pressed', String(done));
+        dot.setAttribute('aria-label', `${habit.name}, ${new Intl.DateTimeFormat(lang, { month: 'short', day: 'numeric' }).format(day)}`);
+        dot.addEventListener('click', () => {
+          const days = habit.days.includes(key) ? habit.days.filter(entry => entry !== key) : [...habit.days, key].slice(-60);
+          habit.days = days.sort();
+          persistWidgets();
+          paint();
+        });
+        dots.append(dot);
+      }
+      row.append(name, streak, del, dots);
+      list.append(row);
+    });
+    form.hidden = habits.length >= HABITS_MAX;
+  };
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const text = input.value.trim().slice(0, 32);
+    if (!text) { input.focus(); return; }
+    const habits = habitEntries(widget);
+    if (habits.length >= HABITS_MAX) return;
+    habits.push({ id: widgetUid('h'), name: text, days: [] });
+    input.value = '';
+    persistWidgets();
+    paint();
+    input.focus();
+  });
+  paint();
+  return body;
+}
+
+// Quote of the day ------------------------------------------------------
+const QUOTES = [
+  ['Well begun is half done.', 'Aristotle'],
+  ['Knowing yourself is the beginning of all wisdom.', 'Aristotle'],
+  ['A journey of a thousand miles begins with a single step.', 'Laozi'],
+  ['It does not matter how slowly you go so long as you do not stop.', 'Confucius'],
+  ['Simplicity is the ultimate sophistication.', 'Leonardo da Vinci'],
+  ['Nothing great was ever achieved without enthusiasm.', 'Ralph Waldo Emerson'],
+  ['What you do every day matters more than what you do once in a while.', 'Gretchen Rubin'],
+  ['Make it work, make it right, make it fast.', 'Kent Beck'],
+  ['Small deeds done are better than great deeds planned.', 'Peter Marshall'],
+  ['The best way out is always through.', 'Robert Frost'],
+  ['Tell me and I forget. Teach me and I remember. Involve me and I learn.', 'Benjamin Franklin'],
+  ['If you want to go fast, go alone. If you want to go far, go together.', 'African proverb'],
+  ['Almost everything will work again if you unplug it for a few minutes, including you.', 'Anne Lamott'],
+  ['There is nothing so useless as doing efficiently that which should not be done at all.', 'Peter Drucker'],
+  ['How we spend our days is, of course, how we spend our lives.', 'Annie Dillard']
+];
+
+function quoteOfDay(widget) {
+  const offset = Number.isInteger(widget.options?.offset) ? widget.options.offset : 0;
+  const day = Math.floor(Date.now() / 86400000);
+  return QUOTES[((day + offset) % QUOTES.length + QUOTES.length) % QUOTES.length];
+}
+
+function buildQuoteBody(widget) {
+  const body = document.createElement('div');
+  body.className = 'quote-body';
+  const text = document.createElement('blockquote');
+  text.className = 'quote-text';
+  const author = document.createElement('cite');
+  author.className = 'quote-author';
+  const again = document.createElement('button');
+  again.type = 'button';
+  again.className = 'quote-next';
+  again.textContent = 'Another';
+  again.title = 'Show another quote';
+  const paint = () => {
+    const [line, who] = quoteOfDay(widget);
+    text.textContent = line;
+    author.textContent = who;
+  };
+  again.addEventListener('click', () => {
+    widget.options = { ...widget.options, offset: (Number(widget.options?.offset) || 0) + 1 };
+    persistWidgets();
+    paint();
+  });
+  body.append(text, author, again);
+  paint();
+  return body;
+}
+
+// Focus stats -----------------------------------------------------------
+function readFocusLog() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(FOCUS_LOG_KEY) || '{}');
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    const oldest = dateKey(shiftDays(new Date(), -60));
+    return Object.fromEntries(Object.entries(raw).filter(([key, value]) => /^\d{4}-\d{2}-\d{2}$/.test(key) && key >= oldest && Number.isInteger(value) && value > 0));
+  } catch { return {}; }
+}
+
+function recordFocusSession() {
+  const log = readFocusLog();
+  const today = dateKey();
+  log[today] = (log[today] || 0) + 1;
+  safeSetItem(FOCUS_LOG_KEY, JSON.stringify(log));
+  widgetLayer.querySelectorAll('.home-folder[data-widget-type="pomostats"]').forEach(card => {
+    const widget = widgets.find(item => item.id === card.dataset.widgetId);
+    const old = card.querySelector('.pomostats-body');
+    if (widget && old) old.replaceWith(buildFocusStatsBody(widget));
+  });
+}
+
+function buildFocusStatsBody(widget) {
+  const body = document.createElement('div');
+  body.className = 'pomostats-body';
+  const log = readFocusLog();
+  const days = [];
+  for (let offset = 6; offset >= 0; offset -= 1) {
+    const day = shiftDays(new Date(), -offset);
+    days.push({ key: dateKey(day), label: new Intl.DateTimeFormat(document.documentElement.lang || undefined, { weekday: 'narrow' }).format(day), count: log[dateKey(day)] || 0 });
+  }
+  const max = Math.max(1, ...days.map(day => day.count));
+  const week = days.reduce((total, day) => total + day.count, 0);
+  const chart = document.createElement('div');
+  chart.className = 'pomostats-chart';
+  chart.setAttribute('role', 'img');
+  chart.setAttribute('aria-label', `Focus sessions in the last seven days: ${days.map(day => day.count).join(', ')}`);
+  days.forEach(day => {
+    const bar = document.createElement('span');
+    bar.className = 'pomostats-bar';
+    bar.title = `${day.count} on ${day.key}`;
+    const fill = document.createElement('span');
+    fill.className = 'pomostats-fill';
+    fill.style.height = `${day.count ? Math.max(12, Math.round((day.count / max) * 100)) : 2}%`;
+    bar.append(fill);
+    chart.append(bar);
+  });
+  const labels = document.createElement('div');
+  labels.className = 'pomostats-labels';
+  labels.setAttribute('aria-hidden', 'true');
+  days.forEach(day => {
+    const label = document.createElement('span');
+    label.className = 'pomostats-label';
+    label.textContent = day.label;
+    labels.append(label);
+  });
+  const total = document.createElement('p');
+  total.className = 'pomostats-total';
+  total.textContent = week ? `${week} session${week === 1 ? '' : 's'} this week` : 'No focus sessions yet. Finish one in the timer.';
+  body.append(chart, labels, total);
+  return body;
+}
+
 function refreshWidgetCard(widget) {
   const old = widgetLayer.querySelector(`[data-widget-id="${CSS.escape(widget.id)}"]`);
   renderWidgetInstance(widget);
@@ -2898,6 +3645,14 @@ function renderWidgetInstance(widget) {
   else if (widget.type === 'timer-v3') body = buildTimer3Body(widget);
   else if (widget.type === 'weather') body = buildWeatherBody(widget);
   else if (widget.type === 'notes') body = buildNotesBody(widget);
+  else if (widget.type === 'todo') body = buildTodoBody(widget);
+  else if (widget.type === 'countdown') body = buildCountdownBody(widget);
+  else if (widget.type === 'calendar') body = buildCalendarBody(widget);
+  else if (widget.type === 'worldclock') body = buildWorldClockBody(widget);
+  else if (widget.type === 'sun') body = buildSunBody(widget);
+  else if (widget.type === 'habits') body = buildHabitsBody(widget);
+  else if (widget.type === 'quote') body = buildQuoteBody(widget);
+  else if (widget.type === 'pomostats') body = buildFocusStatsBody(widget);
   heading.hidden = !isFavorites;
   if (isFavorites && scaleTogether(widget)) {
     // Favorites scale as one piece: everything inside grows and shrinks together.
@@ -3754,7 +4509,7 @@ createWidgetForm.addEventListener('submit', event => {
     enabled: true,
     shortcuts: type === 'favorites-v2' ? [] : isFavorites ? Array(9).fill(null) : [],
     ...(type === 'notes' ? (() => { const note = newNote(); return { notes: [note], activeNote: note.id }; })() : {}),
-    options: type === 'clock' ? { format: '24', seconds: false, date: true } : type === 'search' ? { engine: 'google', switcher: false } : isTimerType(type) ? { focus: 25, short: 5, long: 15, sound: true } : type === 'weather' ? { units: 'c' } : undefined,
+    options: type === 'clock' ? { format: '24', seconds: false, date: true } : type === 'search' ? { engine: 'google', switcher: false } : isTimerType(type) ? { focus: 25, short: 5, long: 15, sound: true } : type === 'weather' || type === 'sun' ? { units: 'c' } : type === 'worldclock' ? { zones: [localTimeZone()] } : type === 'quote' ? { offset: 0 } : undefined,
     position: { x: Math.min(0.82, 0.42 + ((widgets.length % 4) * 0.07)), y: Math.min(0.82, 0.22 + ((widgets.length % 5) * 0.09)) },
     size: null,
     appearance: { backgroundColor: type === 'timer-v3' ? '#050505' : themeSurfaceColor(), opacity: 30, blur: 30 }
@@ -7064,6 +7819,36 @@ function sanitizeWidgets(list) {
       const so = searchOptions(item);
       widget.options = { engine: so.engine, switcher: so.switcher };
       if (so.customUrl) { widget.options.customName = so.customName; widget.options.customUrl = so.customUrl; }
+    } else if (type === 'todo') {
+      widget.options = { items: (Array.isArray(item.options?.items) ? item.options.items : []).slice(0, TODO_MAX).map(row => ({
+        id: typeof row?.id === 'string' && /^[\w-]{1,32}$/.test(row.id) ? row.id : widgetUid('t'),
+        text: String(row?.text || '').slice(0, TODO_CHARS),
+        done: Boolean(row?.done)
+      })).filter(row => row.text) };
+    } else if (type === 'countdown') {
+      widget.options = { events: (Array.isArray(item.options?.events) ? item.options.events : []).slice(0, COUNTDOWN_MAX).map(row => ({
+        id: typeof row?.id === 'string' && /^[\w-]{1,32}$/.test(row.id) ? row.id : widgetUid('c'),
+        name: String(row?.name || '').trim().slice(0, 40) || 'Countdown',
+        date: /^\d{4}-\d{2}-\d{2}$/.test(row?.date) ? row.date : ''
+      })).filter(row => row.date) };
+    } else if (type === 'worldclock') {
+      const zones = (Array.isArray(item.options?.zones) ? item.options.zones : []).filter(zone => {
+        if (typeof zone !== 'string' || zone.length > 40) return false;
+        try { new Intl.DateTimeFormat(undefined, { timeZone: zone }); return true; } catch { return false; }
+      }).slice(0, 5);
+      widget.options = { zones: zones.length ? zones : [localTimeZone()] };
+    } else if (type === 'sun') {
+      const so = weatherOptions(item);
+      widget.options = { units: so.units };
+      if (so.city) Object.assign(widget.options, { city: so.city, lat: so.lat, lon: so.lon });
+    } else if (type === 'habits') {
+      widget.options = { habits: (Array.isArray(item.options?.habits) ? item.options.habits : []).slice(0, HABITS_MAX).map(row => ({
+        id: typeof row?.id === 'string' && /^[\w-]{1,32}$/.test(row.id) ? row.id : widgetUid('h'),
+        name: String(row?.name || '').trim().slice(0, 32),
+        days: (Array.isArray(row?.days) ? row.days : []).filter(day => /^\d{4}-\d{2}-\d{2}$/.test(day)).slice(-60)
+      })).filter(row => row.name) };
+    } else if (type === 'quote') {
+      widget.options = { offset: Math.round(cleanNumber(item.options?.offset, -10000, 10000) ?? 0) };
     }
     const x = cleanNumber(item.position?.x, 0, 1);
     const y = cleanNumber(item.position?.y, 0, 1);
@@ -7276,7 +8061,15 @@ const WIDGET_HELP = {
   search: 'Search Google, YouTube or DuckDuckGo from your new tab.',
   timer: 'Focus and break sessions with start, pause and reset.',
   'timer-v3': 'A dark Pomodoro card with a ring that burns down, session dots and built-in settings.',
-  weather: 'Current temperature and today\u2019s high and low for your city.'
+  weather: 'Current temperature and today\u2019s high and low for your city.',
+  todo: 'A checklist you tick off. Everything saves as you go.',
+  countdown: 'Counts the days to the dates you add, up to four of them.',
+  calendar: 'A month grid with today marked. Arrows move between months.',
+  worldclock: 'The time in up to five cities, next to each other.',
+  sun: 'Sunrise, sunset and how much daylight your city gets today.',
+  habits: 'Up to five habits with the last seven days, one tap each day.',
+  quote: 'A short quote from a set built into Tabby, one for each day.',
+  pomostats: 'Focus sessions you finished, for the last seven days.'
 };
 const uploadLabel = document.getElementById('uploadLabel');
 const moveWidgetsButton = document.getElementById('moveWidgetsButton');

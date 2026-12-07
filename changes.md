@@ -2,6 +2,34 @@
 
 Newest first. Each entry says what changed, in which files, and why.
 
+## 2026-12-06 - Eight more widgets: to-do, countdown, calendar, world clock, sun, habits, quote, focus stats
+
+**Asked for:** add the eight widget ideas from 1 to 8.
+
+**newtab.js** - eight widget types, each keeping its small data on the widget itself and saving as it is edited, so nothing needs a separate editor screen:
+- **To-do list** - up to 40 tasks, tick to strike through, delete, add from the box at the bottom.
+- **Countdown** - up to four dates, each with a day count and a date box to change it.
+- **Calendar** - a Monday-first month grid with today marked and arrows for the months around it.
+- **World clock** - up to five cities from a fixed list of zones, kept fresh by the same tick as the clock widget.
+- **Sunrise and sunset** - a city search, then sunrise, sunset and the length of the day.
+- **Habits** - up to five habits with the last seven days as buttons, a streak count, and a tap to catch up a missed day.
+- **Quote** - a pack of fifteen quotes built into the extension, one per day, with a button to see another.
+- **Focus stats** - seven bars of finished focus sessions; the timer writes a session to `tabby-focus-log` on completion and the card redraws.
+
+The weather request now also asks for `sunrise` and `sunset` from the same Open-Meteo call, so sunrise needs no new host or permission. Every type is registered in `WIDGET_TYPES`, drawn from `renderWidgetInstance`, defaulted when added, and sanitised on backup restore; a broken date or unknown time zone in a backup is dropped rather than restored.
+
+**newtab.html** - the eight types are in the Add widget list, each with its own help line.
+
+**newtab.css** - default card sizes and styles for the new bodies, including a move-mode rule so their controls cannot be clicked while widgets are being dragged.
+
+**Checked** - real extension, Chromium 142:
+- All eight cards render at their intended sizes. Adding two tasks and ticking one saved `Write the summary:true` and `Send the invoice:false`; a date ten days out showed `10` and `in 10 days`.
+- Calendar read `December 2026` with today (7) marked, arrows moved to January 2027 and back.
+- World clock showed Istanbul and Tokyo, adding New York gave three rows. Habits: added `Read`, ticked today, `aria-pressed="true"` and a streak of `1`.
+- Quote changed text on Another. Focus stats went from the empty message to `1 session this week` with seven bars and `tabby-focus-log` = `{"2026-12-07":1}`.
+- Sunrise for Istanbul returned Sunrise 08:15, Sunset 17:35, Daylight 9 h 20 min, cached under `41.01,28.97`.
+- Everything survived a reload; the Add widget list showed 16 types; no page errors.
+
 ## 2026-12-06 - The synced record fits, the privacy copy is true, and the new labels are translated
 
 **Asked for:** keep the synced record inside the `chrome.storage.sync` limit so it cannot fail silently, correct the privacy note and `PRIVACY.md`, and translate the new Sync and Storage labels.

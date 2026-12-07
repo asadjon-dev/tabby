@@ -2,6 +2,22 @@
 
 Newest first. Each entry says what changed, in which files, and why.
 
+## 2026-12-07 - Habits keep their streak in the morning, and the eight widgets speak all seven languages
+
+**Asked for:** stop the habit streak dropping to 0 before the day is ticked, then translate the new widget UI strings like the rest of the extension.
+
+**newtab.js** - the streak counts from today only once it is ticked, otherwise from yesterday, so a run is not shown as 0 every morning; it still breaks when yesterday is missed as well. `widgetText()` puts every string the eight cards write through `translateText()`, because a card is rebuilt after each tick or added task and would otherwise come back in English. The language switch now redraws the widgets and the Add widget help, and the first draw runs again once the saved language is on the page, since the cards are built before that point. Countdown labels use `Intl.RelativeTimeFormat`, so the plural and the words for tomorrow and yesterday are right in each language; the editor line for each type, the Add widget help and the type list are translated too. The fifteen quotes stay in English: they are quotation text, not interface words.
+
+Chromium has no Latin Uzbek date data - `uz` falls back to root ("M12 7", "+10 d") - so `monthTitle`, `monthDay` and `weekdayNarrow` use Latin Uzbek month and weekday words for that language instead of Intl. That also fixes the calendar grid and the habit and focus weekday letters in Uzbek.
+
+**i18n.js** - `WIDGET_LABELS`: 74 strings in ru, zh, de, es, fr, tr and uz, merged into `I18N` the way the existing blocks are, so a missing key still leaves English.
+
+**Checked** - real extension, Chromium 142:
+- Streak: only today ticked = 1; only yesterday ticked = 1; yesterday and the day before = 2; only two days ago = 0; today, yesterday and the day before = 3. Ticking today on the "yesterday only" habit moved 1 to 2, and the values survived a reload. The tooltip reads `Streak: 1 day` and `Streak: 3 days`.
+- Each language set live: ru `Через 10 дней` / `Серия: 2 дн.`, zh `10天后`, de `In 10 Tagen`, es `Dentro de 10 días`, fr `Dans 10 jours`, tr `10 gün sonra`, uz `10 kundan keyin` with `dekabr 2026` and Latin weekday letters. Todo, countdown, calendar, world clock, sun, habits, quote and focus stats all follow, and English comes back unchanged.
+- Editor line and Add widget help read `Добавляйте события и выбирайте даты на карточке.` and `Завершённые сеансы фокуса за последние семь дней.`; the type list shows `Список дел … Статистика фокуса`.
+- Clock, notes, timer and search render as before; a German screenshot shows the longer labels wrapping without clipping; no page errors.
+
 ## 2026-12-07 - The new widgets' editor stops showing search engine settings
 
 **Asked for:** the Edit Countdown panel showed "Search engine", the engine buttons, "Engine switcher" and "Save engine".

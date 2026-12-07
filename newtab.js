@@ -2854,8 +2854,43 @@ function widgetHint(text) {
   return note;
 }
 
+// The widget cards are rebuilt as they are used (adding a task, ticking a habit), so
+// their text is translated where it is written instead of waiting for a page pass.
+function widgetText(text, values) {
+  let out = translateText(text);
+  if (values) Object.keys(values).forEach(key => { out = out.split(`{${key}}`).join(String(values[key])); });
+  return out;
+}
+
 function localTimeZone() {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; }
+}
+
+// Chromium has date data for Uzbek only in Cyrillic, and the interface is Latin, so uz
+// falls back to root ("M12", "+10 d"). These are the Latin words used instead.
+const UZ_MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+const UZ_WEEKDAYS = ['Y', 'D', 'S', 'C', 'P', 'J', 'Sh'];
+const DATE_FALLBACK = new Set(['uz']);
+
+function monthTitle(date, lang) {
+  if (!DATE_FALLBACK.has(lang)) {
+    try { return new Intl.DateTimeFormat(lang, { month: 'long', year: 'numeric' }).format(date); } catch {}
+  }
+  return `${UZ_MONTHS[date.getMonth()]} ${date.getFullYear()}`;
+}
+
+function monthDay(date, lang) {
+  if (!DATE_FALLBACK.has(lang)) {
+    try { return new Intl.DateTimeFormat(lang, { month: 'short', day: 'numeric' }).format(date); } catch {}
+  }
+  return `${date.getDate()} ${UZ_MONTHS[date.getMonth()]}`;
+}
+
+function weekdayNarrow(date, lang) {
+  if (!DATE_FALLBACK.has(lang)) {
+    try { return new Intl.DateTimeFormat(lang, { weekday: 'narrow' }).format(date); } catch {}
+  }
+  return UZ_WEEKDAYS[date.getDay()];
 }
 
 // To-do ----------------------------------------------------------------
@@ -2875,21 +2910,21 @@ function buildTodoBody(widget) {
   input.type = 'text';
   input.maxLength = TODO_CHARS;
   input.autocomplete = 'off';
-  input.placeholder = 'Add a task';
-  input.setAttribute('aria-label', `Add a task to ${widget.name}`);
+  input.placeholder = widgetText('Add a task');
+  input.setAttribute('aria-label', widgetText('Add a task to {name}', { name: widget.name }));
   const add = document.createElement('button');
   add.type = 'submit';
   add.className = 'todo-add-button';
   add.textContent = '+';
-  add.title = 'Add task';
-  add.setAttribute('aria-label', 'Add task');
+  add.title = widgetText('Add task');
+  add.setAttribute('aria-label', widgetText('Add task'));
   form.append(input, add);
   body.append(list, form);
 
   const paint = () => {
     const items = todoItems(widget);
     list.replaceChildren();
-    if (!items.length) list.append(widgetHint('Nothing to do yet. Add a task below.'));
+    if (!items.length) list.append(widgetHint(widgetText('Nothing to do yet. Add a task below.')));
     items.forEach(item => {
       const row = document.createElement('li');
       row.className = 'todo-item';
@@ -2912,8 +2947,8 @@ function buildTodoBody(widget) {
       del.className = 'todo-delete';
       del.type = 'button';
       del.textContent = '×';
-      del.title = 'Delete task';
-      del.setAttribute('aria-label', `Delete ${item.text}`);
+      del.title = widgetText('Delete task');
+      del.setAttribute('aria-label', widgetText('Delete {name}', { name: item.text }));
       del.addEventListener('click', () => {
         widget.options.items = todoItems(widget).filter(entry => entry.id !== item.id);
         persistWidgets();
@@ -2958,10 +2993,19 @@ function daysUntil(dateText) {
 
 function countdownLabel(days) {
   if (days === null) return '';
-  if (days === 0) return 'Today';
-  if (days === 1) return 'Tomorrow';
-  if (days === -1) return 'Yesterday';
-  return days > 1 ? `in ${days} days` : `${Math.abs(days)} days ago`;
+  // Intl knows the plural forms and the words for today and tomorrow, so the label
+  // needs no grammar table of its own where its data exists.
+  const lang = document.documentElement.lang || 'en';
+  if (!DATE_FALLBACK.has(lang)) {
+    try {
+      const text = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' }).format(days, 'day');
+      return text.charAt(0).toLocaleUpperCase(lang) + text.slice(1);
+    } catch { /* fall through to the dictionary words */ }
+  }
+  if (days === 0) return widgetText('Today');
+  if (days === 1) return widgetText('Tomorrow');
+  if (days === -1) return widgetText('Yesterday');
+  return days > 1 ? widgetText('in {n} days', { n: days }) : widgetText('{n} days ago', { n: Math.abs(days) });
 }
 
 function buildCountdownBody(widget) {
@@ -2975,31 +3019,31 @@ function buildCountdownBody(widget) {
   name.type = 'text';
   name.maxLength = 40;
   name.autocomplete = 'off';
-  name.placeholder = 'What is coming up?';
-  name.setAttribute('aria-label', 'Countdown name');
+  name.placeholder = widgetText('What is coming up?');
+  name.setAttribute('aria-label', widgetText('Countdown name'));
   const date = document.createElement('input');
   date.type = 'date';
-  date.setAttribute('aria-label', 'Countdown date');
+  date.setAttribute('aria-label', widgetText('Countdown date'));
   const add = document.createElement('button');
   add.type = 'submit';
   add.className = 'countdown-add-button';
   add.textContent = '+';
-  add.title = 'Add countdown';
-  add.setAttribute('aria-label', 'Add countdown');
+  add.title = widgetText('Add countdown');
+  add.setAttribute('aria-label', widgetText('Add countdown'));
   form.append(name, date, add);
   body.append(list, form);
 
   const paint = () => {
     const events = countdownEvents(widget);
     list.replaceChildren();
-    if (!events.length) list.append(widgetHint('Add a date to count down to it.'));
+    if (!events.length) list.append(widgetHint(widgetText('Add a date to count down to it.')));
     events.forEach(item => {
       const days = daysUntil(item.date);
       const row = document.createElement('div');
       row.className = 'countdown-row';
       const badge = document.createElement('span');
       badge.className = 'countdown-days';
-      badge.textContent = days === null ? '—' : days === 0 ? 'Today' : String(Math.abs(days));
+      badge.textContent = days === null ? '—' : days === 0 ? widgetText('Today') : String(Math.abs(days));
       const main = document.createElement('span');
       main.className = 'countdown-main';
       const title = document.createElement('span');
@@ -3013,7 +3057,7 @@ function buildCountdownBody(widget) {
       change.type = 'date';
       change.className = 'countdown-date';
       change.value = /^\d{4}-\d{2}-\d{2}$/.test(item.date) ? item.date : '';
-      change.setAttribute('aria-label', `Date for ${item.name}`);
+      change.setAttribute('aria-label', widgetText('Date for {name}', { name: item.name }));
       change.addEventListener('change', () => {
         item.date = /^\d{4}-\d{2}-\d{2}$/.test(change.value) ? change.value : '';
         persistWidgets();
@@ -3023,8 +3067,8 @@ function buildCountdownBody(widget) {
       del.className = 'countdown-delete';
       del.type = 'button';
       del.textContent = '×';
-      del.title = 'Delete countdown';
-      del.setAttribute('aria-label', `Delete countdown ${item.name}`);
+      del.title = widgetText('Delete countdown');
+      del.setAttribute('aria-label', widgetText('Delete countdown {name}', { name: item.name }));
       del.addEventListener('click', () => {
         widget.options.events = countdownEvents(widget).filter(entry => entry.id !== item.id);
         persistWidgets();
@@ -3064,14 +3108,14 @@ function buildCalendarBody(widget) {
   back.type = 'button';
   back.className = 'calendar-nav';
   back.textContent = '‹';
-  back.title = 'Previous month';
-  back.setAttribute('aria-label', 'Previous month');
+  back.title = widgetText('Previous month');
+  back.setAttribute('aria-label', widgetText('Previous month'));
   const next = document.createElement('button');
   next.type = 'button';
   next.className = 'calendar-nav';
   next.textContent = '›';
-  next.title = 'Next month';
-  next.setAttribute('aria-label', 'Next month');
+  next.title = widgetText('Next month');
+  next.setAttribute('aria-label', widgetText('Next month'));
   head.append(back, title, next);
   const gridWrap = document.createElement('div');
   gridWrap.className = 'calendar-grid';
@@ -3083,13 +3127,13 @@ function buildCalendarBody(widget) {
   const paint = () => {
     const year = cursor.getFullYear();
     const month = cursor.getMonth();
-    title.textContent = new Intl.DateTimeFormat(lang, { month: 'long', year: 'numeric' }).format(cursor);
+    title.textContent = monthTitle(cursor, lang);
     const cells = [];
     // Monday first: 1 January 2024 was a Monday, which is a stable anchor.
     for (let index = 0; index < 7; index += 1) {
       const cell = document.createElement('span');
       cell.className = 'calendar-weekday';
-      cell.textContent = new Intl.DateTimeFormat(lang, { weekday: 'narrow' }).format(new Date(2024, 0, 1 + index));
+      cell.textContent = weekdayNarrow(new Date(2024, 0, 1 + index), lang);
       cells.push(cell);
     }
     const first = new Date(year, month, 1).getDay();
@@ -3114,7 +3158,7 @@ function buildCalendarBody(widget) {
       cells.push(cell);
     }
     gridWrap.replaceChildren(...cells);
-    gridWrap.setAttribute('aria-label', `${title.textContent} calendar`);
+    gridWrap.setAttribute('aria-label', widgetText('{month} calendar', { month: title.textContent }));
   };
   back.addEventListener('click', () => { cursor = new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1); paint(); });
   next.addEventListener('click', () => { cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1); paint(); });
@@ -3154,7 +3198,7 @@ function buildWorldClockBody(widget) {
   const form = document.createElement('form');
   form.className = 'wclock-add';
   const select = document.createElement('select');
-  select.setAttribute('aria-label', 'Add a city');
+  select.setAttribute('aria-label', widgetText('Add a city'));
   WORLD_ZONES.forEach(zone => {
     const option = document.createElement('option');
     option.value = zone;
@@ -3165,8 +3209,8 @@ function buildWorldClockBody(widget) {
   add.type = 'submit';
   add.className = 'wclock-add-button';
   add.textContent = '+';
-  add.title = 'Add a city';
-  add.setAttribute('aria-label', 'Add a city');
+  add.title = widgetText('Add a city');
+  add.setAttribute('aria-label', widgetText('Add a city'));
   form.append(select, add);
   body.append(list, form);
 
@@ -3186,8 +3230,8 @@ function buildWorldClockBody(widget) {
       del.className = 'wclock-delete';
       del.type = 'button';
       del.textContent = '×';
-      del.title = `Remove ${zoneLabel(zone)}`;
-      del.setAttribute('aria-label', `Remove ${zoneLabel(zone)}`);
+      del.title = widgetText('Remove {city}', { city: zoneLabel(zone) });
+      del.setAttribute('aria-label', widgetText('Remove {city}', { city: zoneLabel(zone) }));
       del.addEventListener('click', () => {
         widget.options.zones = worldZones(widget).filter(entry => entry !== zone);
         persistWidgets();
@@ -3196,7 +3240,7 @@ function buildWorldClockBody(widget) {
       row.append(name, time, del);
       list.append(row);
     });
-    if (!worldZones(widget).length) list.append(widgetHint('Add a city to see the time there.'));
+    if (!worldZones(widget).length) list.append(widgetHint(widgetText('Add a city to see the time there.')));
   };
   form.addEventListener('submit', event => {
     event.preventDefault();
@@ -3222,7 +3266,7 @@ function sunRow(label) {
   row.className = 'sun-row';
   const name = document.createElement('span');
   name.className = 'sun-row-label';
-  name.textContent = label;
+  name.textContent = widgetText(label);
   const value = document.createElement('span');
   value.className = 'sun-row-value';
   value.textContent = '—';
@@ -3244,7 +3288,7 @@ function daylightText(sunrise, sunset) {
   const end = toMinutes(sunset);
   if (start === null || end === null || end <= start) return '';
   const minutes = end - start;
-  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`;
+  return widgetText('{h} h {min} min', { h: Math.floor(minutes / 60), min: String(minutes % 60).padStart(2, '0') });
 }
 
 function buildSunBody(widget) {
@@ -3259,11 +3303,11 @@ function buildSunBody(widget) {
     const input = document.createElement('input');
     input.type = 'search';
     input.autocomplete = 'off';
-    input.placeholder = 'City';
-    input.setAttribute('aria-label', 'City for sunrise and sunset');
+    input.placeholder = widgetText('City');
+    input.setAttribute('aria-label', widgetText('City for sunrise and sunset'));
     const go = document.createElement('button');
     go.type = 'submit';
-    go.textContent = 'Find';
+    go.textContent = widgetText('Find');
     form.append(input, go);
     const results = document.createElement('div');
     results.className = 'sun-results';
@@ -3271,10 +3315,10 @@ function buildSunBody(widget) {
       event.preventDefault();
       const query = input.value.trim();
       if (!query) { input.focus(); return; }
-      results.replaceChildren(widgetHint('Looking for that city…'));
+      results.replaceChildren(widgetHint(widgetText('Looking for that city…')));
       const found = await geocodeCity(query).catch(() => []);
       if (!body.isConnected) return;
-      if (!found.length) { results.replaceChildren(widgetHint('No city found. Try another name.')); return; }
+      if (!found.length) { results.replaceChildren(widgetHint(widgetText('No city found. Try another name.'))); return; }
       results.replaceChildren(...found.map(city => {
         const button = document.createElement('button');
         button.type = 'button';
@@ -3297,7 +3341,7 @@ function buildSunBody(widget) {
     const options = weatherOptions(widget);
     body.replaceChildren();
     if (searching || options.lat === null) {
-      body.append(widgetHint('Choose a city for sunrise and sunset.'), ...citySearch());
+      body.append(widgetHint(widgetText('Choose a city for sunrise and sunset.')), ...citySearch());
       return;
     }
     const head = document.createElement('div');
@@ -3308,8 +3352,8 @@ function buildSunBody(widget) {
     const change = document.createElement('button');
     change.type = 'button';
     change.className = 'sun-change';
-    change.textContent = 'Change';
-    change.setAttribute('aria-label', 'Choose another city');
+    change.textContent = widgetText('Change');
+    change.setAttribute('aria-label', widgetText('Choose another city'));
     change.addEventListener('click', () => { searching = true; paint(); });
     head.append(city, change);
     const sunrise = sunRow('Sunrise');
@@ -3333,7 +3377,7 @@ function buildSunBody(widget) {
       daylight.value.textContent = daylightText(data.sunrise, data.sunset) || '—';
     } catch {
       if (!body.isConnected || mine !== token) return;
-      grid.replaceWith(widgetHint(navigator.onLine === false ? 'You are offline. Sunrise and sunset update when you are back online.' : 'Sunrise and sunset are unavailable right now.'));
+      grid.replaceWith(widgetHint(widgetText(navigator.onLine === false ? 'You are offline. Sunrise and sunset update when you are back online.' : 'Sunrise and sunset are unavailable right now.')));
     }
   };
   paint();
@@ -3357,14 +3401,14 @@ function buildHabitsBody(widget) {
   input.type = 'text';
   input.maxLength = 32;
   input.autocomplete = 'off';
-  input.placeholder = 'New habit';
-  input.setAttribute('aria-label', 'New habit');
+  input.placeholder = widgetText('New habit');
+  input.setAttribute('aria-label', widgetText('New habit'));
   const add = document.createElement('button');
   add.type = 'submit';
   add.className = 'habits-add-button';
   add.textContent = '+';
-  add.title = 'Add habit';
-  add.setAttribute('aria-label', 'Add habit');
+  add.title = widgetText('Add habit');
+  add.setAttribute('aria-label', widgetText('Add habit'));
   form.append(input, add);
   body.append(list, form);
   const lang = document.documentElement.lang || undefined;
@@ -3372,7 +3416,7 @@ function buildHabitsBody(widget) {
   const paint = () => {
     const habits = habitEntries(widget);
     list.replaceChildren();
-    if (!habits.length) list.append(widgetHint('Add a habit and tick the days you keep it.'));
+    if (!habits.length) list.append(widgetHint(widgetText('Add a habit and tick the days you keep it.')));
     habits.forEach(habit => {
       const row = document.createElement('div');
       row.className = 'habit-row';
@@ -3382,18 +3426,20 @@ function buildHabitsBody(widget) {
       name.title = habit.name;
       const streak = document.createElement('span');
       streak.className = 'habit-streak';
+      // A habit ticked yesterday keeps its streak through today: count from today
+      // only once it is ticked, otherwise from yesterday. Without this the number
+      // drops to 0 every morning until the day's tick, which is not a broken streak.
       let run = 0;
-      for (let back = 0; back < 60; back += 1) {
-        if (habit.days.includes(dateKey(shiftDays(new Date(), -back)))) run += 1; else break;
-      }
+      let back = habit.days.includes(dateKey()) ? 0 : 1;
+      while (back < 61 && habit.days.includes(dateKey(shiftDays(new Date(), -back)))) { run += 1; back += 1; }
       streak.textContent = run ? `${run}` : '';
-      streak.title = run ? `${run} day streak` : '';
+      streak.title = run ? widgetText(run === 1 ? 'Streak: 1 day' : 'Streak: {n} days', { n: run }) : '';
       const del = document.createElement('button');
       del.className = 'habit-delete';
       del.type = 'button';
       del.textContent = '×';
-      del.title = `Delete ${habit.name}`;
-      del.setAttribute('aria-label', `Delete ${habit.name}`);
+      del.title = widgetText('Delete {name}', { name: habit.name });
+      del.setAttribute('aria-label', widgetText('Delete {name}', { name: habit.name }));
       del.addEventListener('click', () => {
         widget.options.habits = habitEntries(widget).filter(entry => entry.id !== habit.id);
         persistWidgets();
@@ -3410,9 +3456,9 @@ function buildHabitsBody(widget) {
         dot.className = 'habit-day';
         dot.classList.toggle('done', done);
         dot.classList.toggle('today', offset === 0);
-        dot.textContent = new Intl.DateTimeFormat(lang, { weekday: 'narrow' }).format(day);
+        dot.textContent = weekdayNarrow(day, lang);
         dot.setAttribute('aria-pressed', String(done));
-        dot.setAttribute('aria-label', `${habit.name}, ${new Intl.DateTimeFormat(lang, { month: 'short', day: 'numeric' }).format(day)}`);
+        dot.setAttribute('aria-label', `${habit.name}, ${monthDay(day, lang)}`);
         dot.addEventListener('click', () => {
           const days = habit.days.includes(key) ? habit.days.filter(entry => entry !== key) : [...habit.days, key].slice(-60);
           habit.days = days.sort();
@@ -3477,8 +3523,8 @@ function buildQuoteBody(widget) {
   const again = document.createElement('button');
   again.type = 'button';
   again.className = 'quote-next';
-  again.textContent = 'Another';
-  again.title = 'Show another quote';
+  again.textContent = widgetText('Another');
+  again.title = widgetText('Show another quote');
   const paint = () => {
     const [line, who] = quoteOfDay(widget);
     text.textContent = line;
@@ -3519,22 +3565,29 @@ function recordFocusSession() {
 function buildFocusStatsBody(widget) {
   const body = document.createElement('div');
   body.className = 'pomostats-body';
+  const lang = document.documentElement.lang || undefined;
   const log = readFocusLog();
   const days = [];
   for (let offset = 6; offset >= 0; offset -= 1) {
     const day = shiftDays(new Date(), -offset);
-    days.push({ key: dateKey(day), label: new Intl.DateTimeFormat(document.documentElement.lang || undefined, { weekday: 'narrow' }).format(day), count: log[dateKey(day)] || 0 });
+    const key = dateKey(day);
+    days.push({
+      key,
+      date: monthDay(day, lang),
+      label: weekdayNarrow(day, lang),
+      count: log[key] || 0
+    });
   }
   const max = Math.max(1, ...days.map(day => day.count));
   const week = days.reduce((total, day) => total + day.count, 0);
   const chart = document.createElement('div');
   chart.className = 'pomostats-chart';
   chart.setAttribute('role', 'img');
-  chart.setAttribute('aria-label', `Focus sessions in the last seven days: ${days.map(day => day.count).join(', ')}`);
+  chart.setAttribute('aria-label', widgetText('Focus sessions in the last seven days: {list}', { list: days.map(day => day.count).join(', ') }));
   days.forEach(day => {
     const bar = document.createElement('span');
     bar.className = 'pomostats-bar';
-    bar.title = `${day.count} on ${day.key}`;
+    bar.title = widgetText('{count} on {date}', { count: day.count, date: day.date });
     const fill = document.createElement('span');
     fill.className = 'pomostats-fill';
     fill.style.height = `${day.count ? Math.max(12, Math.round((day.count / max) * 100)) : 2}%`;
@@ -3552,7 +3605,7 @@ function buildFocusStatsBody(widget) {
   });
   const total = document.createElement('p');
   total.className = 'pomostats-total';
-  total.textContent = week ? `${week} session${week === 1 ? '' : 's'} this week` : 'No focus sessions yet. Finish one in the timer.';
+  total.textContent = week ? widgetText('Focus sessions this week: {n}', { n: week }) : widgetText('No focus sessions yet. Finish one in the timer.');
   body.append(chart, labels, total);
   return body;
 }
@@ -4211,7 +4264,7 @@ function renderOptionsEditor(widget, list) {
     // controls instead of falling through to the search engine options below.
     const help = document.createElement('p');
     help.className = 'interface-color-help';
-    help.textContent = {
+    help.textContent = widgetText({
       todo: 'Add a task and tick it off on the card.',
       countdown: 'Add events and pick their dates on the card.',
       calendar: 'Step through months with the arrows on the card.',
@@ -4220,7 +4273,7 @@ function renderOptionsEditor(widget, list) {
       habits: 'Add habits and tick each day on the card.',
       quote: 'Use Another on the card to change the quote.',
       pomostats: 'Counts every focus session you finish in the timer.'
-    }[widget.type];
+    }[widget.type]);
     list.append(help);
     return;
   }
@@ -5157,12 +5210,19 @@ if (savedLanguage && [...languageSelect.options].some(option => option.value ===
 enhanceGlideSelect(languageSelect, { ariaLabel: 'Language', menuWidth: 220, icons: LANGUAGE_FLAGS });
 document.documentElement.lang = languageSelect.value;
 applyLanguage(languageSelect.value);
+// The cards are built with translateText(), so draw them again now that the saved
+// language is on the page; the earlier render happened before this point.
+renderWidgets();
 languageSelect.addEventListener('change', () => {
   document.documentElement.lang = languageSelect.value;
   safeSetItem(LANGUAGE_KEY, languageSelect.value);
   syncTouch();
   applyLanguage(languageSelect.value);
   refreshStoragePanel();
+  // The cards are written with translateText(), so a new language needs a fresh
+  // build; applyLanguage only rewrites text that is already on the page.
+  renderWidgets();
+  showWidgetTypeHelp();
   ['themeSelect', 'fontSelect', 'widgetTypeSelect'].forEach(id => document.getElementById(id)?.glideSelectRebuild?.());
 });
 
@@ -8143,7 +8203,10 @@ else revealNotice(welcomeHint, welcomeHintText);
 document.getElementById('dismissHint').addEventListener('click', dismissWelcome);
 settingsButton.addEventListener('click', dismissWelcome);
 
-function showWidgetTypeHelp() { widgetTypeHelp.textContent = WIDGET_HELP[widgetTypeSelect.value] || ''; }
+function showWidgetTypeHelp() {
+  const help = WIDGET_HELP[widgetTypeSelect.value];
+  widgetTypeHelp.textContent = help ? widgetText(help) : '';
+}
 widgetTypeSelect.addEventListener('change', showWidgetTypeHelp);
 addWidgetButton.addEventListener('click', showWidgetTypeHelp);
 showWidgetTypeHelp();

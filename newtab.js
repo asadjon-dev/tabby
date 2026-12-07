@@ -180,6 +180,28 @@ const TOAST_ICONS = {
 };
 const TOAST_MAX = 3;
 
+// A card that appears has to reach the page without its words and get them a frame
+// later: an empty live region that is attached first and filled after is what makes a
+// screen reader read it. The hint and the move banner already hold their words, so
+// revealNotice lifts those nodes out and puts them back unchanged; a note is built
+// empty and fills itself in through `after`, which keeps its fade on the same frame.
+const noticeWords = new WeakMap();
+function revealNotice(card, textEl, after) {
+  const held = noticeWords.get(textEl);
+  const words = held ? held.words : Array.from(textEl.childNodes);
+  if (held) cancelAnimationFrame(held.frame);
+  textEl.replaceChildren();
+  card.hidden = false;
+  noticeWords.set(textEl, {
+    words,
+    frame: requestAnimationFrame(() => {
+      noticeWords.delete(textEl);
+      textEl.append(...words);
+      after?.();
+    })
+  });
+}
+
 function openTab(url) {
   if (chrome?.tabs?.create) chrome.tabs.create({ url });
   else window.open(url, '_blank', 'noopener');
@@ -246,19 +268,17 @@ function notify({ type = 'success', title = '', message = '', duration = 3000, a
   // The stack keeps three; dropping the oldest also clears its countdown.
   card.dismissToast = dismiss;
   timer = setTimeout(dismiss, duration);
+  titleEl.textContent = title;
+  messageEl.textContent = message;
   stack.append(card);
   while (stack.children.length > TOAST_MAX) {
     const oldest = stack.firstElementChild;
     oldest.dismissToast?.();
     oldest.remove();
   }
-  // The live region is attached empty first and filled on the next frame, which is
-  // what makes the announcement reliable; the card is still at opacity 0 until then.
-  requestAnimationFrame(() => {
-    titleEl.textContent = title;
-    messageEl.textContent = message;
-    card.classList.add('is-in');
-  });
+  // A note arrives the way the hint and the move banner do: the card joins the stack
+  // with its live region empty, and its words and its fade land on the next frame.
+  revealNotice(card, card.querySelector('.toast-text'), () => card.classList.add('is-in'));
   return card;
 }
 
@@ -6962,29 +6982,6 @@ const widgetTypeSelect = document.getElementById('widgetTypeSelect');
 const widgetTypeHelp = document.getElementById('widgetTypeHelp');
 let pendingDeleteId = null;
 
-// ---- Appearing notices -----------------------------------------------------------
-// The hint and the move banner are in the page from the start, so their live regions
-// already held their words when the card was unhidden and a screen reader had nothing
-// new to read. Show the card with an empty region and put its words back on the next
-// frame instead, the same way a note arrives. Its own nodes go back, so the title, the
-// line and their translations survive.
-const noticeWords = new WeakMap();
-function revealNotice(card, textEl) {
-  if (!card.hidden) return;
-  const held = noticeWords.get(textEl);
-  const words = held ? held.words : Array.from(textEl.childNodes);
-  if (held) cancelAnimationFrame(held.frame);
-  textEl.replaceChildren();
-  card.hidden = false;
-  noticeWords.set(textEl, {
-    words,
-    frame: requestAnimationFrame(() => {
-      noticeWords.delete(textEl);
-      textEl.append(...words);
-    })
-  });
-}
-
 function syncEmptyStates() {
   const hasWidgets = widgetList.childElementCount > 0;
   uploadLabel.textContent = 'Set photo or video';
@@ -6996,8 +6993,8 @@ syncEmptyStates();
 
 function syncMoveUi() {
   const on = moveModeButton.getAttribute('aria-pressed') === 'true';
-  if (on) revealNotice(moveBanner, moveBannerText);
-  else moveBanner.hidden = true;
+  if (!on) moveBanner.hidden = true;
+  else if (moveBanner.hidden) revealNotice(moveBanner, moveBannerText);
   if (moveWidgetsLabel) moveWidgetsLabel.textContent = on ? 'Finish moving widgets' : 'Move or resize widgets';
 }
 new MutationObserver(syncMoveUi).observe(moveModeButton, { attributes: true, attributeFilter: ['aria-pressed'] });

@@ -2,6 +2,18 @@
 
 Newest first. Each entry says what changed, in which files, and why.
 
+## 2026-12-06 - Notes arrive through the same revealNotice as the hint and the banner
+
+**Asked for:** one way for an appearing card to announce itself, with the notes' fade and one-frame fill left as they were.
+
+**newtab.js** - `revealNotice(card, textEl, after)` moved into the notifications section above `notify()`, so a note can never run before its `WeakMap` exists. It empties a card's region, shows the card and puts the words back on the next frame, then runs an optional `after`. `notify()` now fills the title and message before the card joins the stack and passes `() => card.classList.add('is-in')`, so the words and the fade still land in the same frame. The `if (!card.hidden) return` guard is gone, because a note's card is never hidden; the move banner keeps that protection by revealing only while it is hidden.
+
+**Checked** - real extension page, Chromium 142:
+- The support note (a two-action note) joins the stack with an empty `status` region, then takes its words and `is-in` in one batch. Its actions are present and no button sits inside the region.
+- An error note: computed opacity `0` at the call and `1` afterwards, with text and `is-in` landing together, and the AX tree reports an `alert` holding the title and message and no buttons.
+- The hint and the banner still fill one frame after appearing, keep their markup and their layout (8px title-to-line, 16px line-to-button, 280px card, banner on one centre line).
+- No page errors.
+
 ## 2026-12-06 - The hint and the banner say their words as they appear
 
 **Asked for:** make the two text-only regions announce when their card appears; their words were already in the page before it was shown.

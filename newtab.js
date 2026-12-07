@@ -6955,10 +6955,35 @@ const moveWidgetsButton = document.getElementById('moveWidgetsButton');
 const moveWidgetsLabel = document.getElementById('moveWidgetsLabel');
 const moveBanner = document.getElementById('moveBanner');
 const welcomeHint = document.getElementById('welcomeHint');
+const moveBannerText = moveBanner.querySelector('[role="status"]');
+const welcomeHintText = welcomeHint.querySelector('.welcome-hint-text');
 const confirmDeleteDialog = document.getElementById('confirmDeleteDialog');
 const widgetTypeSelect = document.getElementById('widgetTypeSelect');
 const widgetTypeHelp = document.getElementById('widgetTypeHelp');
 let pendingDeleteId = null;
+
+// ---- Appearing notices -----------------------------------------------------------
+// The hint and the move banner are in the page from the start, so their live regions
+// already held their words when the card was unhidden and a screen reader had nothing
+// new to read. Show the card with an empty region and put its words back on the next
+// frame instead, the same way a note arrives. Its own nodes go back, so the title, the
+// line and their translations survive.
+const noticeWords = new WeakMap();
+function revealNotice(card, textEl) {
+  if (!card.hidden) return;
+  const held = noticeWords.get(textEl);
+  const words = held ? held.words : Array.from(textEl.childNodes);
+  if (held) cancelAnimationFrame(held.frame);
+  textEl.replaceChildren();
+  card.hidden = false;
+  noticeWords.set(textEl, {
+    words,
+    frame: requestAnimationFrame(() => {
+      noticeWords.delete(textEl);
+      textEl.append(...words);
+    })
+  });
+}
 
 function syncEmptyStates() {
   const hasWidgets = widgetList.childElementCount > 0;
@@ -6971,7 +6996,8 @@ syncEmptyStates();
 
 function syncMoveUi() {
   const on = moveModeButton.getAttribute('aria-pressed') === 'true';
-  moveBanner.hidden = !on;
+  if (on) revealNotice(moveBanner, moveBannerText);
+  else moveBanner.hidden = true;
   if (moveWidgetsLabel) moveWidgetsLabel.textContent = on ? 'Finish moving widgets' : 'Move or resize widgets';
 }
 new MutationObserver(syncMoveUi).observe(moveModeButton, { attributes: true, attributeFilter: ['aria-pressed'] });
@@ -6993,7 +7019,10 @@ function dismissWelcome() {
   welcomeHint.hidden = true;
   try { safeSetItem(WELCOME_KEY, '1'); } catch (error) { /* storage unavailable */ }
 }
-try { welcomeHint.hidden = Boolean(localStorage.getItem(WELCOME_KEY)); } catch (error) { welcomeHint.hidden = true; }
+let welcomeSeen = true;
+try { welcomeSeen = Boolean(localStorage.getItem(WELCOME_KEY)); } catch (error) { welcomeSeen = true; }
+if (welcomeSeen) welcomeHint.hidden = true;
+else revealNotice(welcomeHint, welcomeHintText);
 document.getElementById('dismissHint').addEventListener('click', dismissWelcome);
 settingsButton.addEventListener('click', dismissWelcome);
 

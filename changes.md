@@ -2,6 +2,18 @@
 
 Newest first. Each entry says what changed, in which files, and why.
 
+## 2026-12-06 - The hint and the banner say their words as they appear
+
+**Asked for:** make the two text-only regions announce when their card appears; their words were already in the page before it was shown.
+
+**Why that mattered** - both cards sit in the HTML from the start, so a live region inside one held its text before the card was unhidden. Nothing was added after the region entered the tree, so a screen reader had nothing new to read. Only the notes, which are built empty and filled a frame later, were reliably announced.
+
+**newtab.js** - `revealNotice(card, textEl)` shows the card with its region emptied, then puts its original nodes back on the next frame. `syncMoveUi()` uses it when move mode turns on, and the first-run hint uses it instead of clearing `hidden` directly. Putting the node objects back keeps the `<strong>` title, the `<p>` line, their translations and the card's 8px rhythm, and a pending frame is cancelled if the card is hidden again first.
+
+**Checked** - real extension page, Chromium 142: the banner appears with an empty region and receives its words 4ms later; re-running the first-run reveal on the hint shows the same empty-to-filled gap 3ms later, and on the very first load the hint's words arrive as a later mutation at 130ms, so the card does not start out pre-filled. The AX tree still reports two polite regions holding their words with no button inside, `<strong>` and `<p>` survive, and there are no page errors.
+
+**Housekeeping** - the four SVGs at the project root (`move-diagonal.svg`, `tabby-icon.svg`, `wallpaper-sound-off.svg`, `wallpaper-sound-on.svg`) were untracked leftovers from when the icons moved into `icons/`; nothing referenced them, so they are deleted.
+
 ## 2026-12-06 - The welcome hint and move banner stop wrapping their buttons
 
 **Asked for:** fix the two live regions the toast check turned up, which still put a button inside `role="status"`.

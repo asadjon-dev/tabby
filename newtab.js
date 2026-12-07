@@ -489,19 +489,67 @@ const syncWanted = () => localStorage.getItem(SYNC_ENABLED_KEY) === 'on';
 let syncTimer = 0;
 let syncApplying = false;
 
+// chrome.storage.sync allows 8 KB per item and about 100 KB in total. The record is one
+// item, so it is trimmed to fit before every write: the biggest, least essential pieces go
+// first, and the status line says what stayed behind instead of the write failing quietly.
+const SYNC_ITEM_LIMIT = 7600;
+const SYNC_BASE = 'Colors, theme, font choice, language and widget layout are kept. Your wallpaper and font file stay on this computer.';
+const SYNC_DROP_ORDER = [WIDGETS_KEY, 'tabby-themes-v1', FONT_MODE_KEY, SITE_ICONS_KEY, AUTOHIDE_KEY, 'tabby-language'];
+const SYNC_LABELS = {
+  [WIDGETS_KEY]: 'your widget layout',
+  'tabby-themes-v1': 'your saved themes',
+  [FONT_MODE_KEY]: 'your font choice',
+  [SITE_ICONS_KEY]: 'your site icon choice',
+  [AUTOHIDE_KEY]: 'your auto-hide choice',
+  'tabby-language': 'your language'
+};
+
+const syncByteLength = text => new TextEncoder().encode(text).length;
+
+function syncSay(extra = '') {
+  const status = document.getElementById('syncStatus');
+  if (!status) return;
+  const base = translateText(SYNC_BASE);
+  status.textContent = extra ? `${base} ${extra}` : base;
+}
+
 function collectSyncable() {
   const out = {};
   SYNC_KEYS.forEach(key => {
     const value = localStorage.getItem(key);
-    if (value !== null && value.length <= 6000) out[key] = value;
+    if (value !== null) out[key] = value;
   });
   return out;
+}
+
+// Drops keys until the serialized record fits, and reports which ones went.
+function fitSyncRecord(record) {
+  const size = () => syncByteLength(JSON.stringify(record)) + SYNC_KEY.length;
+  const dropped = [];
+  while (size() > SYNC_ITEM_LIMIT) {
+    const next = SYNC_DROP_ORDER.find(key => key in record);
+    if (!next) break;
+    delete record[next];
+    dropped.push(next);
+  }
+  return dropped;
 }
 
 async function pushSync() {
   const area = syncArea();
   if (!area || !syncWanted()) return;
-  try { await area.set({ [SYNC_KEY]: collectSyncable() }); } catch (error) { console.warn('[Tabby] Could not save the synced settings:', error); }
+  const record = collectSyncable();
+  const dropped = fitSyncRecord(record);
+  try {
+    await area.set({ [SYNC_KEY]: record });
+    const names = dropped.map(key => translateText(SYNC_LABELS[key] || key)).join(', ');
+    syncSay(dropped.length
+      ? translateText('Too large to sync, so kept on this computer: {items}.').replace('{items}', names)
+      : '');
+  } catch (error) {
+    console.warn('[Tabby] Could not save the synced settings:', error);
+    syncSay('Tabby could not save the synced settings, so they stay on this computer.');
+  }
 }
 
 // Called by every setter that changes a synced choice. Debounced, because the color inputs
@@ -555,7 +603,7 @@ async function initSettingsSync() {
   const toggle = document.getElementById('syncSettingsToggle');
   const status = document.getElementById('syncStatus');
   const area = syncArea();
-  const base = 'Colors, theme, font choice, language and widget layout are kept. Your wallpaper and font file stay on this computer.';
+  const base = translateText(SYNC_BASE);
   if (!area) {
     // No sync area (a plain page, or sync unavailable): say so instead of showing a switch that cannot work.
     toggle.disabled = true;
@@ -4340,6 +4388,7 @@ languageSelect.addEventListener('change', () => {
   safeSetItem(LANGUAGE_KEY, languageSelect.value);
   syncTouch();
   applyLanguage(languageSelect.value);
+  refreshStoragePanel();
   ['themeSelect', 'fontSelect', 'widgetTypeSelect'].forEach(id => document.getElementById(id)?.glideSelectRebuild?.());
 });
 
@@ -6807,10 +6856,11 @@ async function refreshStoragePanel() {
     item.className = 'storage-row';
     const label = document.createElement('div');
     label.className = 'storage-row-name';
+    // The panel is built after the page was translated, so its words ask for their own.
     const title = document.createElement('strong');
-    title.textContent = name;
+    title.textContent = translateText(name);
     const note = document.createElement('span');
-    note.textContent = detail;
+    note.textContent = translateText(detail);
     label.append(title, note);
     const amount = document.createElement('span');
     amount.className = 'storage-size';
@@ -6820,8 +6870,8 @@ async function refreshStoragePanel() {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'storage-remove';
-      button.textContent = 'Remove';
-      button.setAttribute('aria-label', `Remove ${name.toLowerCase()}`);
+      button.textContent = translateText('Remove');
+      button.setAttribute('aria-label', `${translateText('Remove')} ${translateText(name).toLowerCase()}`);
       button.addEventListener('click', remove);
       item.append(button);
     }
@@ -6876,9 +6926,10 @@ async function refreshStoragePanel() {
     if (estimate?.usage) usage = estimate.usage;
     if (estimate?.quota) quota = estimate.quota;
   } catch { /* no estimate: the sum above still stands */ }
-  total.textContent = quota
-    ? `${formatBytes(usage)} used of about ${formatBytes(quota)} available in this browser.`
-    : `${formatBytes(usage)} used in this browser.`;
+  const template = translateText(quota
+    ? '{used} used of about {quota} available in this browser.'
+    : '{used} used in this browser.');
+  total.textContent = template.replace('{used}', formatBytes(usage)).replace('{quota}', formatBytes(quota));
 }
 
 // parts: { widgets, settings, font, wallpaper } as booleans; media: { font, wallpaper } stored items

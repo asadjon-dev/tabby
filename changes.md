@@ -2,6 +2,21 @@
 
 Newest first. Each entry says what changed, in which files, and why.
 
+## 2026-12-06 - The synced record fits, the privacy copy is true, and the new labels are translated
+
+**Asked for:** keep the synced record inside the `chrome.storage.sync` limit so it cannot fail silently, correct the privacy note and `PRIVACY.md`, and translate the new Sync and Storage labels.
+
+**newtab.js** - `fitSyncRecord()` measures the record as UTF-8 bytes and drops keys in `SYNC_DROP_ORDER` (widget layout, theme store, font choice, site icons, auto-hide, language) until it is under 7,600 bytes, leaving room inside the 8,192-byte per-item limit. `pushSync()` names what stayed behind in the Sync status line, and a rejected write says so there instead of only logging. The status line, the Storage rows and the trim note all run through a new `translateText()`.
+
+**newtab.html, PRIVACY.md** - the Privacy paragraph and the policy now describe what is stored where: sync is off unless turned on, and then the listed choices live in the browser's own sync area while the wallpaper and font file never leave the computer. The policy also lists the update check and the three permissions Tabby asks for, which the old text left out.
+
+**i18n.js** - the Sync and Storage labels, the new Privacy paragraph, the Storage total template, the trim note and its item names, in all seven languages. `translateText()` serves text built after the page was translated.
+
+**Checked** - real extension page, Chromium 142:
+- A 9 KB notes widget: the record is trimmed to 23 bytes, the widget layout is left out, and the status reads `Renkler, tema, yazı tipi seçimi, dil ve widget düzeni saklanır… Eşitlemek için çok büyük, bu yüzden bu bilgisayarda kalıyor: widget düzenin.` in Turkish. With ordinary widgets the record is 151 bytes and keeps every allow-listed key.
+- English: Storage total, rows and Remove render; the Privacy paragraph reads the new sentence; the section order is Appearance, Interface, Sync, Storage, Privacy, Backup and restore.
+- Russian, French, Turkish, German and Uzbek: headings, row names, Remove, the total sentence, the sync status line and the Privacy paragraph all translate; no page errors.
+
 ## 2026-12-06 - Settings sync, and a Storage panel that says what is using space
 
 **Asked for:** carry the settings (not the wallpapers) to another computer, and show what Tabby is using with a way to free it.

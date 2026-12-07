@@ -2,6 +2,26 @@
 
 Newest first. Each entry says what changed, in which files, and why.
 
+## 2026-12-06 - Settings sync, and a Storage panel that says what is using space
+
+**Asked for:** carry the settings (not the wallpapers) to another computer, and show what Tabby is using with a way to free it.
+
+**newtab.html** - a Sync section with a `Sync settings across computers` switch and a line saying what travels and what stays; a Storage section with a total and a list.
+
+**newtab.css** - `.storage-total`, `.storage-list`, `.storage-row` (name and detail, size, one Remove button), reusing the existing hairline and red-hover language.
+
+**newtab.js** - `SYNC_KEYS` is an allow-list of nine choices (three colors, the theme store, the font choice, the language, the widget layout, site icons, auto-hide) stored as one record under `tabby-settings` in `chrome.storage.sync`; `syncTouch()` is debounced because the color pickers fire on every pixel, and is called from every setter that already exists, so there is no second path. Turning the switch on pulls the account copy first and then pushes; turning it off removes the account copy. `chrome.storage.onChanged` applies a change from another window. `localStorage` stays the page's source of truth, so a browser without sync behaves exactly as before, and the switch disables itself with an explanation when there is no sync area. Wallpaper and font bytes are never in the record: `chrome.storage.sync` allows about 100 KB in total.
+
+`refreshStoragePanel()` lists the wallpaper, the uploaded font and the settings bytes, with the browser's own usage and quota from `navigator.storage.estimate()`. Remove uses the existing `clearBackground()`/`showBackground(null)` and a new `clearStoredFont()`, both now on one `deleteRecord()` helper. A removed font also resets `tabby-font-mode` to `system`, and `syncFontSettings()` recovers if the file is gone, so the selector cannot point at a font that no longer exists.
+
+**Checked** - real extension page, Chromium 142, in a profile with sync available:
+- Panel: 2 KB used of about 147 GB; after a 1 KB test wallpaper the row reads `test-wallpaper.png / 1 KB` with a Remove button, and the total rises to 3 KB.
+- Remove: the blob is gone (`readBackground()` null), the backdrop is empty, the row returns to `—`, a `Wallpaper removed` note appears, and the panel refreshes itself.
+- Sync: the switch stores `tabby-sync-enabled`, and the record holds only the allow-listed keys (`tabby-interface-color`, `tabby-language`, `tabby-widgets-v1`; 81 bytes). Changing the accent afterwards updates the record; wiping the local choices and pulling restores the accent, the widgets and the language; turning the switch off removes the record and says so.
+- No page errors.
+
+**Not done** - the new panel strings are English only for now, like the other strings built in JS; the HTML labels are ready for `i18n.js`.
+
 ## 2026-12-06 - Notes arrive through the same revealNotice as the hint and the banner
 
 **Asked for:** one way for an appearing card to announce itself, with the notes' fade and one-frame fill left as they were.

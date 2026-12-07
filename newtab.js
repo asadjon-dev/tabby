@@ -474,6 +474,126 @@ async function readRecord(key) {
   });
 }
 
+// ---- Settings sync ------------------------------------------------------------------
+// Only choices travel: colors, the theme store, the font choice, language and the widget
+// layout. The wallpaper and an uploaded font file are far too big for chrome.storage.sync
+// (about 100 KB in total), so they stay on this computer and the notes say so.
+// localStorage stays the source of truth for the page, so a browser without sync, or with
+// sync off, behaves exactly as before.
+const SYNC_KEY = 'tabby-settings';
+const SYNC_ENABLED_KEY = 'tabby-sync-enabled';
+// Literal key for the theme store: its constant is declared further down the file.
+const SYNC_KEYS = [INTERFACE_COLOR_KEY, UI_BACKGROUND_KEY, BUTTON_BACKGROUND_KEY, 'tabby-themes-v1', FONT_MODE_KEY, 'tabby-language', WIDGETS_KEY, SITE_ICONS_KEY, AUTOHIDE_KEY];
+const syncArea = () => chrome?.storage?.sync || null;
+const syncWanted = () => localStorage.getItem(SYNC_ENABLED_KEY) === 'on';
+let syncTimer = 0;
+let syncApplying = false;
+
+function collectSyncable() {
+  const out = {};
+  SYNC_KEYS.forEach(key => {
+    const value = localStorage.getItem(key);
+    if (value !== null && value.length <= 6000) out[key] = value;
+  });
+  return out;
+}
+
+async function pushSync() {
+  const area = syncArea();
+  if (!area || !syncWanted()) return;
+  try { await area.set({ [SYNC_KEY]: collectSyncable() }); } catch (error) { console.warn('[Tabby] Could not save the synced settings:', error); }
+}
+
+// Called by every setter that changes a synced choice. Debounced, because the color inputs
+// fire on every pixel of the picker.
+function syncTouch() {
+  if (syncApplying || !syncWanted()) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(pushSync, 700);
+}
+
+function applySyncedSettings(settings) {
+  if (!settings || typeof settings !== 'object') return;
+  let changed = false;
+  SYNC_KEYS.forEach(key => {
+    const value = settings[key];
+    if (typeof value !== 'string' || value === localStorage.getItem(key)) return;
+    if (key === THEMES_KEY) {
+      try { sanitizeThemeStore(JSON.parse(value)); } catch { return; }
+    }
+    if (key === WIDGETS_KEY) {
+      let parsed;
+      try { parsed = JSON.parse(value); } catch { return; }
+      if (!Array.isArray(parsed)) return;
+    }
+    try { localStorage.setItem(key, value); changed = true; } catch { /* full storage keeps what is here */ }
+  });
+  if (!changed) return;
+  syncApplying = true;
+  try {
+    const color = localStorage.getItem(INTERFACE_COLOR_KEY);
+    if (/^#[\da-f]{6}$/i.test(color || '')) { applyInterfaceColor(color); document.getElementById('interfaceColorInput').value = color; }
+    const ui = localStorage.getItem(UI_BACKGROUND_KEY);
+    if (/^#[\da-f]{6}$/i.test(ui || '')) { document.documentElement.style.setProperty('--tabby-ui-background', ui); document.getElementById('uiBackgroundColorInput').value = ui; }
+    const surface = localStorage.getItem(BUTTON_BACKGROUND_KEY);
+    if (/^#[\da-f]{6}$/i.test(surface || '')) { document.documentElement.style.setProperty('--tabby-button-bg', surface); document.getElementById('buttonBackgroundColorInput').value = surface; }
+    syncWindowTokens();
+    widgets = loadWidgets();
+    renderWidgets();
+    const siteIcons = document.getElementById('siteIconsToggle');
+    if (siteIcons) siteIcons.checked = siteIconsOn();
+    const autoHide = document.getElementById('autoHideControlsToggle');
+    const on = localStorage.getItem(AUTOHIDE_KEY) === 'on';
+    document.body.classList.toggle('autohide-controls', on);
+    if (autoHide) autoHide.checked = on;
+    document.getElementById('themeSelect')?.themeStoreRefresh?.();
+    initFontSettings().catch(() => {});
+  } finally { syncApplying = false; }
+}
+
+async function initSettingsSync() {
+  const toggle = document.getElementById('syncSettingsToggle');
+  const status = document.getElementById('syncStatus');
+  const area = syncArea();
+  const base = 'Colors, theme, font choice, language and widget layout are kept. Your wallpaper and font file stay on this computer.';
+  if (!area) {
+    // No sync area (a plain page, or sync unavailable): say so instead of showing a switch that cannot work.
+    toggle.disabled = true;
+    toggle.checked = false;
+    status.textContent = 'This browser does not offer sync here, so Tabby keeps everything on this computer.';
+    return;
+  }
+  toggle.checked = syncWanted();
+  status.textContent = toggle.checked ? base : `${base} Off right now.`;
+  toggle.addEventListener('change', async () => {
+    if (toggle.checked) safeSetItem(SYNC_ENABLED_KEY, 'on');
+    else localStorage.removeItem(SYNC_ENABLED_KEY);
+    status.textContent = toggle.checked ? base : `${base} Off right now.`;
+    if (!toggle.checked) {
+      try { await area.remove(SYNC_KEY); } catch { /* nothing stored, or sync is offline */ }
+      return;
+    }
+    // Turning it on offers whatever is already in the account, then keeps this device in step.
+    try {
+      const data = await area.get(SYNC_KEY);
+      applySyncedSettings(data?.[SYNC_KEY]);
+    } catch { /* first time: nothing to pull */ }
+    pushSync();
+  });
+  try {
+    const data = await area.get(SYNC_KEY);
+    applySyncedSettings(data?.[SYNC_KEY]);
+  } catch (error) { console.warn('[Tabby] Could not read the synced settings:', error); }
+  chrome?.storage?.onChanged?.addListener((changes, areaName) => {
+    if (areaName !== 'sync' || !syncWanted()) return;
+    if (changes[SYNC_KEY]) applySyncedSettings(changes[SYNC_KEY].newValue);
+    if (changes[SYNC_ENABLED_KEY]) {
+      const on = Boolean(changes[SYNC_ENABLED_KEY].newValue);
+      if (toggle) toggle.checked = on;
+    }
+  });
+}
+
 async function putRecord(key, value) {
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
@@ -1192,6 +1312,7 @@ function initInterfaceColor() {
     applyInterfaceColor(input.value);
     syncWindowTokens();
     safeSetItem(INTERFACE_COLOR_KEY, input.value);
+    syncTouch();
   });
 }
 
@@ -1206,6 +1327,7 @@ function initUiBackgroundColor() {
     document.documentElement.style.setProperty('--tabby-ui-background', input.value);
     syncWindowTokens();
     safeSetItem(UI_BACKGROUND_KEY, input.value);
+    syncTouch();
   });
 }
 
@@ -1220,6 +1342,7 @@ function initButtonBackgroundColor() {
     document.documentElement.style.setProperty('--tabby-button-bg', input.value);
     syncWindowTokens();
     safeSetItem(BUTTON_BACKGROUND_KEY, input.value);
+    syncTouch();
   });
 }
 
@@ -1264,6 +1387,7 @@ function applyThemeColors(theme) {
   safeSetItem(INTERFACE_COLOR_KEY, theme.accent);
   safeSetItem(UI_BACKGROUND_KEY, theme.ui);
   safeSetItem(BUTTON_BACKGROUND_KEY, theme.surface);
+  syncTouch();
 }
 
 // The old Lavender (dark blue) palette moves on to the theme that is the default now,
@@ -1310,7 +1434,7 @@ function initThemePresets() {
   const status = document.getElementById('themeStatus');
   let store = loadThemeStore();
   let applying = false;
-  const persist = () => safeSetItem(THEMES_KEY, JSON.stringify(store));
+  const persist = () => { safeSetItem(THEMES_KEY, JSON.stringify(store)); syncTouch(); };
   const themes = () => [
     ...BUILTIN_THEMES.filter(t => !store.hidden.includes(t.id)),
     ...store.custom.map(t => ({ ...t, tag: 'Yours', deletable: true }))
@@ -1326,6 +1450,8 @@ function initThemePresets() {
     select.value = match ? match.id : 'custom';
     select.glideSelectRefresh?.();
   }
+  // A synced theme store arrives after this runs, so the pull can ask for a rebuild.
+  select.themeStoreRefresh = () => { store = loadThemeStore(); rebuild(); };
   function rebuild(preferId) {
     select.textContent = '';
     for (const t of themes()) {
@@ -1434,6 +1560,12 @@ async function syncFontSettings() {
   if (stored?.blob) {
     customOption.disabled = false;
     customOption.textContent = `Uploaded: ${stored.name || 'Custom font'}`;
+  } else if (mode === 'custom') {
+    // The file can be removed from the Storage panel; fall back instead of leaving the
+    // selector on a font that no longer exists.
+    customOption.disabled = true;
+    customOption.textContent = 'Uploaded font';
+    safeSetItem(FONT_MODE_KEY, 'system');
   }
   if (mode === 'custom' && stored?.blob) {
     try {
@@ -1451,6 +1583,7 @@ async function syncFontSettings() {
     applyFont(fontChoices[selected]);
   }
   select.glideSelectRefresh?.();
+  refreshStoragePanel();
 }
 
 async function initFontSettings() {
@@ -1539,7 +1672,9 @@ function loadWidgets() {
 
 function saveWidgets() {
   safeSetItem(WIDGETS_KEY, JSON.stringify(widgets));
+  syncTouch();
   renderWidgets();
+  refreshStoragePanel();
 }
 
 // Returns the address only if it is a normal http(s) link, otherwise ''. Used wherever a saved link is turned into a clickable one.
@@ -3692,15 +3827,27 @@ async function saveBackground(file) {
   await putRecord(BACKGROUND_KEY, { blob: file, type: file.type, name: file.name });
 }
 
-async function clearBackground() {
+// The one delete path for stored blobs, used by the wallpaper and the Storage panel.
+async function deleteRecord(key) {
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, 'readwrite');
-    transaction.objectStore(STORE_NAME).delete(BACKGROUND_KEY);
+    let transaction;
+    try {
+      transaction = db.transaction(STORE_NAME, 'readwrite');
+      transaction.objectStore(STORE_NAME).delete(key);
+    } catch (error) { reject(error); return; }
     transaction.oncomplete = () => resolve();
     transaction.onerror = () => reject(transaction.error);
     transaction.onabort = () => reject(transaction.error || new Error('The browser cancelled the change.'));
   });
+}
+
+async function clearBackground() {
+  return deleteRecord(BACKGROUND_KEY);
+}
+
+async function clearStoredFont() {
+  return deleteRecord(FONT_KEY);
 }
 
 function showBackground(item) {
@@ -3858,6 +4005,7 @@ settingsButton.addEventListener('click', () => {
 });
 uploadButton.addEventListener('click', () => fileInput.click());
 tabs.forEach(tab => tab.addEventListener('click', () => {
+  if (tab.getAttribute('aria-controls') === 'settingsView') refreshStoragePanel();
   tabs.forEach(item => {
     const active = item === tab;
     item.classList.toggle('active', active);
@@ -4131,7 +4279,7 @@ document.addEventListener('drop', event => {
   fileInput.dispatchEvent(new Event('change'));
 });
 
-readBackground().then(showBackground).catch(error => {
+readBackground().then(item => { showBackground(item); refreshStoragePanel(); }).catch(error => {
   console.error('Could not load saved background:', error);
 });
 renderWidgets();
@@ -4139,6 +4287,7 @@ const siteIconsToggle = document.getElementById('siteIconsToggle');
 siteIconsToggle.checked = siteIconsOn();
 siteIconsToggle.addEventListener('change', () => {
   safeSetItem(SITE_ICONS_KEY, siteIconsToggle.checked ? 'on' : 'off');
+  syncTouch();
   renderWidgets();
 });
 const autoHideToggle = document.getElementById('autoHideControlsToggle');
@@ -4146,8 +4295,10 @@ autoHideToggle.checked = localStorage.getItem(AUTOHIDE_KEY) === 'on';
 document.body.classList.toggle('autohide-controls', autoHideToggle.checked);
 autoHideToggle.addEventListener('change', () => {
   safeSetItem(AUTOHIDE_KEY, autoHideToggle.checked ? 'on' : 'off');
+  syncTouch();
   document.body.classList.toggle('autohide-controls', autoHideToggle.checked);
 });
+initSettingsSync().catch(error => console.warn('[Tabby] Settings sync could not start:', error));
 const supportNoteToggle = document.getElementById('supportNoteToggle');
 supportNoteToggle.checked = !supportMuted();
 supportNoteToggle.addEventListener('change', async () => {
@@ -4187,6 +4338,7 @@ applyLanguage(languageSelect.value);
 languageSelect.addEventListener('change', () => {
   document.documentElement.lang = languageSelect.value;
   safeSetItem(LANGUAGE_KEY, languageSelect.value);
+  syncTouch();
   applyLanguage(languageSelect.value);
   ['themeSelect', 'fontSelect', 'widgetTypeSelect'].forEach(id => document.getElementById(id)?.glideSelectRebuild?.());
 });
@@ -6622,6 +6774,111 @@ function formatBytes(bytes) {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`;
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+// ---- Storage: what Tabby is using, and the one action that frees it ------------------
+const sizeLabel = bytes => (bytes > 0 ? formatBytes(bytes) : '—');
+
+function settingsBytes() {
+  let total = 0;
+  try {
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (!key || !key.startsWith('tabby-')) continue;
+      total += (key.length + (localStorage.getItem(key) || '').length) * 2;
+    }
+  } catch { /* storage unavailable: nothing to count */ }
+  return total;
+}
+
+async function refreshStoragePanel() {
+  const list = document.getElementById('storageList');
+  const total = document.getElementById('storageTotal');
+  if (!list || !total) return;
+  const [wallpaper, font] = await Promise.all([
+    readBackground().catch(() => null),
+    getStoredFont().catch(() => null)
+  ]);
+  const settings = settingsBytes();
+  const rows = [];
+
+  const row = (name, detail, size, remove) => {
+    const item = document.createElement('li');
+    item.className = 'storage-row';
+    const label = document.createElement('div');
+    label.className = 'storage-row-name';
+    const title = document.createElement('strong');
+    title.textContent = name;
+    const note = document.createElement('span');
+    note.textContent = detail;
+    label.append(title, note);
+    const amount = document.createElement('span');
+    amount.className = 'storage-size';
+    amount.textContent = size;
+    item.append(label, amount);
+    if (remove) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'storage-remove';
+      button.textContent = 'Remove';
+      button.setAttribute('aria-label', `Remove ${name.toLowerCase()}`);
+      button.addEventListener('click', remove);
+      item.append(button);
+    }
+    rows.push(item);
+  };
+
+  const wallpaperBytes = wallpaper?.blob?.size || 0;
+  row(
+    'Wallpaper',
+    wallpaper?.name || 'No wallpaper set',
+    sizeLabel(wallpaperBytes),
+    wallpaper?.blob ? async () => {
+      try {
+        await clearBackground();
+        showBackground(null);
+        await refreshStoragePanel();
+        notify({ type: 'success', title: 'Wallpaper removed', message: `Freed ${formatBytes(wallpaperBytes)}.`, duration: 3000 });
+      } catch (error) {
+        console.error('Could not remove the wallpaper:', error);
+        showNotice('Tabby could not remove the wallpaper. Try again.');
+      }
+    } : null
+  );
+
+  const fontBytes = font?.blob?.size || 0;
+  row(
+    'Uploaded font',
+    font?.name || 'No uploaded font',
+    sizeLabel(fontBytes),
+    font?.blob ? async () => {
+      try {
+        await clearStoredFont();
+        safeSetItem(FONT_MODE_KEY, 'system');
+        applyFont(fontChoices.system);
+        await syncFontSettings();
+        await refreshStoragePanel();
+        notify({ type: 'success', title: 'Font removed', message: `Freed ${formatBytes(fontBytes)}.`, duration: 3000 });
+      } catch (error) {
+        console.error('Could not remove the font:', error);
+        showNotice('Tabby could not remove the font. Try again.');
+      }
+    } : null
+  );
+
+  row('Settings and widgets', 'Colors, themes, notes and shortcuts', formatBytes(settings));
+
+  list.replaceChildren(...rows);
+  let usage = wallpaperBytes + fontBytes + settings;
+  let quota = 0;
+  try {
+    const estimate = await navigator.storage?.estimate?.();
+    if (estimate?.usage) usage = estimate.usage;
+    if (estimate?.quota) quota = estimate.quota;
+  } catch { /* no estimate: the sum above still stands */ }
+  total.textContent = quota
+    ? `${formatBytes(usage)} used of about ${formatBytes(quota)} available in this browser.`
+    : `${formatBytes(usage)} used in this browser.`;
 }
 
 // parts: { widgets, settings, font, wallpaper } as booleans; media: { font, wallpaper } stored items

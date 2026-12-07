@@ -4206,6 +4206,25 @@ function renderOptionsEditor(widget, list) {
     );
     return;
   }
+  if (LIST_WIDGET_TYPES.includes(widget.type)) {
+    // These widgets are edited on the card itself, so the panel points at those
+    // controls instead of falling through to the search engine options below.
+    const help = document.createElement('p');
+    help.className = 'interface-color-help';
+    help.textContent = {
+      todo: 'Add a task and tick it off on the card.',
+      countdown: 'Add events and pick their dates on the card.',
+      calendar: 'Step through months with the arrows on the card.',
+      worldclock: 'Add and remove cities on the card.',
+      sun: 'Choose a city on the card.',
+      habits: 'Add habits and tick each day on the card.',
+      quote: 'Use Another on the card to change the quote.',
+      pomostats: 'Counts every focus session you finish in the timer.'
+    }[widget.type];
+    list.append(help);
+    return;
+  }
+  if (widget.type !== 'search') return;
   const opts = searchOptions(widget);
   const change = changes => {
     widget.options = { ...widget.options, ...changes };

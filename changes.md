@@ -2,6 +2,14 @@
 
 Newest first. Each entry says what changed, in which files, and why.
 
+## 2026-12-07 - The new widgets' editor stops showing search engine settings
+
+**Asked for:** the Edit Countdown panel showed "Search engine", the engine buttons, "Engine switcher" and "Save engine".
+
+**newtab.js** - `renderOptionsEditor()` used to draw the search engine options for every type it had no branch for, and the eight new types had none, so each of their panels showed search settings. The search block now runs only for the Search widget, and each list widget gets one line in the panel saying where it is edited: on the card itself.
+
+**Checked** - real extension, Chromium 142: the Countdown, To-do, Sun, Focus stats and Quote panels show the name field, that line and the appearance controls, with no engine picker or Save engine button; the Search panel still shows the engine buttons and Save engine. No page errors.
+
 ## 2026-12-06 - Eight more widgets: to-do, countdown, calendar, world clock, sun, habits, quote, focus stats
 
 **Asked for:** add the eight widget ideas from 1 to 8.

@@ -2,6 +2,20 @@
 
 Newest first. Each entry says what changed, in which files, and why.
 
+## 2026-12-08 - The widget editor and the weather card speak all seven languages
+
+**Asked for:** translate the widget edit panels and the weather card, which were still English ("Edit Soat", "Widget name", "24-hour time", "Turn off outline", "Partly cloudy", "H 12° · L 2°").
+
+**newtab.js** - the editor panel is rebuilt every time it opens, long after the page-wide translation pass, so `applyLanguage` never reached its words. They now ask for their own through `translateText()`, or `widgetText()` where a widget name or a number is filled in: the `Edit {name}` title, the name field, every appearance control, the clock, timer, weather, search, to-do and shortcut options, the widget row's tooltips and labels, and the delete confirmation. `switchRow` translates the label and help text it is given, which covers every switch in the panel at once. The weather card's condition (`Clear`, `Partly cloudy`, …), its `H … L …` line, its loading and offline messages, and the editor's city search now translate too; the range reads `↑ 12° · ↓ 2°` outside English, because H and L mean nothing in the other six languages. Changing the language with the panel open rebuilds the widget list, so the editor follows the switcher instead of staying in the old language.
+
+**i18n.js** - one `WIDGET_EDITOR_LABELS` block in the same style as `WIDGET_LABELS`, assigned into `I18N`: 78 strings for each of ru, zh, de, es, fr, tr and uz. `Background color` reuses the translation the settings panel already has, and `City`, `Delete {name}` and the other widget-card keys are reused where the meaning matches.
+
+**Checked** - real extension, Chromium 142, headless, `chrome://newtab`, clock, weather (Qarshi), timer, search, favorites and to-do seeded, panel opened, every editor read in Russian, German, Uzbek and Chinese:
+- Russian clock editor reads `Изменить Soat / Название виджета / 24-часовой формат / Показывать секунды / Показывать дату / Оформление виджета / Непрозрачность фона / Размытие фона / Цвет фона / Цвет текста / Убрать обводку`, with `Закрыть редактор виджета` on the close button and `Название виджета Soat`, `Цвет фона виджета Soat` on the fields. German, Uzbek and Chinese editors are translated the same way, including the timer's four minute fields and the search engine section.
+- Weather card live from Open-Meteo: `Дождь` with `↑ 12° · ↓ 2°` in Russian, `雨` in Chinese; the editor shows `Город: Qarshi`, `Найти город` and `Фаренгейт`.
+- No page errors. The only console error is the update check's 404 from `api.github.com`.
+- Not translated on purpose: `https://…?q=%s` and `youtube.com`, which are examples of what to type, not words.
+
 ## 2026-12-08 - Countdown cards fit at 220 again, and the cards stay readable on a bright wallpaper
 
 **Asked for:** existing countdown widgets that are still 220px tall cut off their second event, and the new muted text needed checking over a bright wallpaper.

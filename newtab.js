@@ -2597,7 +2597,7 @@ function paintWeather(widget, body, data, message) {
   main.hidden = !data;
   if (!data) {
     skeleton.hidden = !loading;
-    empty.textContent = loading ? '' : message;
+    empty.textContent = loading ? '' : widgetText(message);
     return;
   }
   skeleton.hidden = true;
@@ -2605,9 +2605,9 @@ function paintWeather(widget, body, data, message) {
   const convert = value => Math.round(options.units === 'f' ? value * 9 / 5 + 32 : value);
   body.querySelector('.weather-icon').innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${WEATHER_ICONS[info.icon] || WEATHER_ICONS.cloud}</svg>`;
   paintRollingText(body.querySelector('.weather-temp'), `${convert(data.temp)}°`);
-  body.querySelector('.weather-label').textContent = info.label;
+  body.querySelector('.weather-label').textContent = widgetText(info.label);
   body.querySelector('.weather-city').textContent = options.city;
-  body.querySelector('.weather-range').textContent = `H ${convert(data.high)}° · L ${convert(data.low)}°`;
+  body.querySelector('.weather-range').textContent = widgetText('H {high}° · L {low}°', { high: convert(data.high), low: convert(data.low) });
 }
 
 async function updateWeather(widget, body) {
@@ -3938,9 +3938,9 @@ function renderWidgetsPanel() {
     const edit = document.createElement('button');
     edit.className = 'manage-bookmarks-button';
     edit.type = 'button';
-    edit.setAttribute('aria-label', `Edit ${widget.name} widget`);
+    edit.setAttribute('aria-label', widgetText('Edit {name} widget', { name: widget.name }));
     edit.setAttribute('aria-expanded', String(openEditorWidgetId === widget.id));
-    edit.title = 'Edit widget';
+    edit.title = translateText('Edit widget');
     edit.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12C7 13.1046 6.10457 14 5 14C3.89543 14 3 13.1046 3 12C3 10.8954 3.89543 10 5 10C6.10457 10 7 10.8954 7 12Z"/><path d="M14 12C14 13.1046 13.1046 14 12 14C10.8954 14 10 13.1046 10 12C10 10.8954 10.8954 10 12 10C13.1046 10 14 10.8954 14 12Z"/><path d="M21 12C21 13.1046 20.1046 14 19 14C17.8954 14 17 13.1046 17 12C17 10.8954 17.8954 10 19 10C20.1046 10 21 10.8954 21 12Z"/></svg>';
     edit.addEventListener('click', event => {
       event.preventDefault();
@@ -3955,15 +3955,15 @@ function renderWidgetsPanel() {
     const grip = document.createElement('button');
     grip.className = 'widget-grip';
     grip.type = 'button';
-    grip.title = 'Drag to reorder. The top widget stays above the others.';
-    grip.setAttribute('aria-label', `Reorder ${widget.name}. Press arrow up or down to move it.`);
+    grip.title = translateText('Drag to reorder. The top widget stays above the others.');
+    grip.setAttribute('aria-label', widgetText('Reorder {name}. Press arrow up or down to move it.', { name: widget.name }));
     grip.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
     label.append(grip, name);
     const actions = document.createElement('div');
     actions.className = 'widget-manager-actions';
     const toggleLabel = document.createElement('label');
     toggleLabel.className = 'toggle-control';
-    toggleLabel.setAttribute('aria-label', `Show ${widget.name} widget`);
+    toggleLabel.setAttribute('aria-label', widgetText('Show {name} widget', { name: widget.name }));
     const toggle = document.createElement('input');
     toggle.className = 'widget-toggle-input';
     toggle.type = 'checkbox';
@@ -3981,8 +3981,8 @@ function renderWidgetsPanel() {
     remove.className = 'bookmark-delete widget-remove';
     remove.type = 'button';
     remove.innerHTML = TRASH_ICON;
-    remove.title = `Delete ${widget.name} widget`;
-    remove.setAttribute('aria-label', `Delete ${widget.name} widget`);
+    remove.title = widgetText('Delete {name} widget', { name: widget.name });
+    remove.setAttribute('aria-label', widgetText('Delete {name} widget', { name: widget.name }));
     remove.addEventListener('click', () => askDeleteWidget(widget));
     actions.append(edit, toggleLabel, remove);
     row.append(label, actions);
@@ -3991,10 +3991,10 @@ function renderWidgetsPanel() {
       const dropdown = document.createElement('section');
       dropdown.className = 'bookmarks-dropdown';
       const title = document.createElement('h2');
-      title.textContent = `Edit ${widget.name}`;
+      title.textContent = widgetText('Edit {name}', { name: widget.name });
       const renameLabel = document.createElement('label');
       renameLabel.className = 'widget-appearance-label';
-      renameLabel.textContent = 'Widget name';
+      renameLabel.textContent = translateText('Widget name');
       const rename = document.createElement('input');
       rename.className = 'widget-name-input';
       rename.id = `widget-name-${widget.id}`;
@@ -4002,18 +4002,18 @@ function renderWidgetsPanel() {
       rename.type = 'text';
       rename.maxLength = 24;
       rename.value = widget.name;
-      rename.setAttribute('aria-label', `Widget name for ${widget.name}`);
+      rename.setAttribute('aria-label', widgetText('Widget name for {name}', { name: widget.name }));
       rename.addEventListener('input', () => {
         const nextName = rename.value.trim();
         if (!nextName) return;
         widget.name = nextName;
         name.textContent = nextName;
-        title.textContent = `Edit ${nextName}`;
-        rename.setAttribute('aria-label', `Widget name for ${nextName}`);
-        edit.setAttribute('aria-label', `Edit ${nextName} widget`);
-        toggleLabel.setAttribute('aria-label', `Show ${nextName} widget`);
-        remove.title = `Delete ${nextName} widget`;
-        remove.setAttribute('aria-label', `Delete ${nextName} widget`);
+        title.textContent = widgetText('Edit {name}', { name: nextName });
+        rename.setAttribute('aria-label', widgetText('Widget name for {name}', { name: nextName }));
+        edit.setAttribute('aria-label', widgetText('Edit {name} widget', { name: nextName }));
+        toggleLabel.setAttribute('aria-label', widgetText('Show {name} widget', { name: nextName }));
+        remove.title = widgetText('Delete {name} widget', { name: nextName });
+        remove.setAttribute('aria-label', widgetText('Delete {name} widget', { name: nextName }));
         const card = widgetLayer.querySelector(`[data-widget-id="${CSS.escape(widget.id)}"]`);
         if (card) {
           card.setAttribute('aria-label', `${nextName} widget`);
@@ -4030,10 +4030,10 @@ function renderWidgetsPanel() {
       const appearance = document.createElement('section');
       appearance.className = 'widget-appearance';
       const appearanceTitle = document.createElement('h3');
-      appearanceTitle.textContent = 'Widget appearance';
+      appearanceTitle.textContent = translateText('Widget appearance');
       const opacityLabel = document.createElement('label');
       opacityLabel.className = 'widget-appearance-label';
-      opacityLabel.textContent = 'Background opacity';
+      opacityLabel.textContent = translateText('Background opacity');
       const opacityValue = document.createElement('output');
       opacityValue.className = 'widget-opacity-value';
       const opacity = document.createElement('input');
@@ -4055,14 +4055,14 @@ function renderWidgetsPanel() {
       });
       const colorLabel = document.createElement('label');
       colorLabel.className = 'widget-appearance-label';
-      colorLabel.textContent = 'Background color';
+      colorLabel.textContent = translateText('Background color');
       const colorRow = document.createElement('div');
       colorRow.className = 'widget-color-row';
       const color = document.createElement('input');
       color.className = 'widget-background-color';
       color.type = 'color';
       color.value = /^#[\da-f]{6}$/i.test(widget.appearance?.backgroundColor || '') ? widget.appearance.backgroundColor : themeSurfaceColor();
-      color.setAttribute('aria-label', `${widget.name} background color`);
+      color.setAttribute('aria-label', widgetText('{name} background color', { name: widget.name }));
       color.addEventListener('input', () => {
         widget.appearance = { ...widget.appearance, backgroundColor: color.value };
         const card = widgetLayer.querySelector(`[data-widget-id="${CSS.escape(widget.id)}"]`);
@@ -4072,20 +4072,20 @@ function renderWidgetsPanel() {
       colorRow.append(colorLabel, color);
       const textLabel = document.createElement('label');
       textLabel.className = 'widget-appearance-label';
-      textLabel.textContent = 'Text color';
+      textLabel.textContent = translateText('Text color');
       const textColor = document.createElement('input');
       textColor.className = 'widget-background-color widget-text-color';
       textColor.type = 'color';
       const hasText = () => /^#[\da-f]{6}$/i.test(widget.appearance?.textColor || '');
       textColor.value = hasText() ? widget.appearance.textColor : '#ffffff';
-      textColor.setAttribute('aria-label', `${widget.name} text color`);
+      textColor.setAttribute('aria-label', widgetText('{name} text color', { name: widget.name }));
       const textRow = document.createElement('div');
       textRow.className = 'widget-color-row';
       textRow.append(textLabel, textColor);
       const resetText = document.createElement('button');
       resetText.type = 'button';
       resetText.className = 'widget-reset-text';
-      resetText.textContent = 'Reset text color';
+      resetText.textContent = translateText('Reset text color');
       resetText.hidden = !hasText();
       const applyText = () => {
         const card = widgetLayer.querySelector(`[data-widget-id="${CSS.escape(widget.id)}"]`);
@@ -4111,7 +4111,7 @@ function renderWidgetsPanel() {
       });
       const blurLabel = document.createElement('label');
       blurLabel.className = 'widget-appearance-label';
-      blurLabel.textContent = 'Background blur';
+      blurLabel.textContent = translateText('Background blur');
       const blurValue = document.createElement('output');
       blurValue.className = 'widget-opacity-value';
       const blur = document.createElement('input');
@@ -4146,8 +4146,8 @@ function renderWidgetsPanel() {
       const editorClose = document.createElement('button');
       editorClose.className = 'panel-close';
       editorClose.type = 'button';
-      editorClose.title = 'Close editor';
-      editorClose.setAttribute('aria-label', 'Close widget editor');
+      editorClose.title = translateText('Close editor');
+      editorClose.setAttribute('aria-label', translateText('Close widget editor'));
       editorClose.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
       editorClose.addEventListener('click', () => { openEditorWidgetId = null; renderWidgetsPanel(); });
       editorHeader.append(title, editorClose);
@@ -4163,10 +4163,10 @@ function switchRow(labelText, helpText, checked, onChange) {
   row.className = 'custom-color-row';
   const copy = document.createElement('div');
   const label = document.createElement('label');
-  label.textContent = labelText;
+  label.textContent = translateText(labelText);
   const help = document.createElement('p');
   help.className = 'interface-color-help';
-  help.textContent = helpText;
+  help.textContent = translateText(helpText);
   copy.append(label, help);
   const input = document.createElement('input');
   input.className = 'switch-input';
@@ -4214,14 +4214,14 @@ function renderOptionsEditor(widget, list) {
     [['focus', 'Focus minutes', 180], ['short', 'Short break minutes', 60], ['long', 'Long break minutes', 90], ['longEvery', 'Long break after (sessions)', 8]].forEach(([key, label, max]) => {
       const row = document.createElement('label');
       row.className = 'widget-appearance-label';
-      row.textContent = label;
+      row.textContent = translateText(label);
       const input = document.createElement('input');
       input.className = 'widget-name-input';
       input.type = 'number';
       input.min = '1';
       input.max = String(max);
       input.value = String(options[key]);
-      input.setAttribute('aria-label', label);
+      input.setAttribute('aria-label', translateText(label));
       input.addEventListener('change', () => {
         const value = Math.round(cleanNumber(input.value, 1, max) ?? options[key]);
         input.value = String(value);
@@ -4250,16 +4250,16 @@ function renderOptionsEditor(widget, list) {
     };
     const help = document.createElement('p');
     help.className = 'interface-color-help';
-    help.textContent = options.city ? `City: ${options.city}` : 'Search for your city.';
+    help.textContent = options.city ? widgetText('City: {city}', { city: options.city }) : widgetText('Search for your city.');
     const input = document.createElement('input');
     input.className = 'widget-name-input';
     input.maxLength = 60;
-    input.placeholder = 'City, e.g. Tashkent';
-    input.setAttribute('aria-label', 'City');
+    input.placeholder = widgetText('City, e.g. Tashkent');
+    input.setAttribute('aria-label', widgetText('City'));
     const find = document.createElement('button');
     find.className = 'font-upload-button';
     find.type = 'button';
-    find.textContent = 'Find city';
+    find.textContent = widgetText('Find city');
     const results = document.createElement('div');
     results.className = 'weather-results';
     const search = async () => {
@@ -4270,8 +4270,8 @@ function renderOptionsEditor(widget, list) {
       find.disabled = true;
       try {
         const found = await geocodeCity(query);
-        if (!found.length) { help.textContent = 'No city found. Try another spelling.'; return; }
-        help.textContent = 'Choose your city:';
+        if (!found.length) { help.textContent = widgetText('No city found. Try another spelling.'); return; }
+        help.textContent = widgetText('Choose your city:');
         found.forEach(place => {
           const button = document.createElement('button');
           button.type = 'button';
@@ -4284,7 +4284,7 @@ function renderOptionsEditor(widget, list) {
           results.append(button);
         });
       } catch {
-        help.textContent = navigator.onLine === false ? 'You are offline. Connect to the internet to search for a city.' : 'Could not search right now. Check your connection and try again.';
+        help.textContent = navigator.onLine === false ? widgetText('You are offline. Connect to the internet to search for a city.') : widgetText('Could not search right now. Check your connection and try again.');
       } finally {
         find.disabled = false;
       }
@@ -4324,11 +4324,11 @@ function renderOptionsEditor(widget, list) {
   };
   const title = document.createElement('p');
   title.className = 'interface-color-help';
-  title.textContent = 'Search engine';
+  title.textContent = widgetText('Search engine');
   const group = document.createElement('div');
   group.className = 'segmented';
   group.setAttribute('role', 'group');
-  group.setAttribute('aria-label', 'Search engine');
+  group.setAttribute('aria-label', widgetText('Search engine'));
   Object.entries(opts.engines).forEach(([key, engine]) => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -4342,25 +4342,25 @@ function renderOptionsEditor(widget, list) {
   });
   const customTitle = document.createElement('p');
   customTitle.className = 'interface-color-help';
-  customTitle.textContent = 'Add your own engine. Use %s where the search words go.';
+  customTitle.textContent = widgetText('Add your own engine. Use %s where the search words go.');
   const customName = document.createElement('input');
   customName.className = 'widget-name-input';
   customName.maxLength = 16;
-  customName.placeholder = 'Name, e.g. Ecosia';
+  customName.placeholder = widgetText('Name, e.g. Ecosia');
   customName.value = opts.customName;
-  customName.setAttribute('aria-label', 'Custom engine name');
+  customName.setAttribute('aria-label', widgetText('Custom engine name'));
   const customUrl = document.createElement('input');
   customUrl.className = 'widget-name-input';
   customUrl.placeholder = 'https://www.ecosia.org/search?q=%s';
   customUrl.value = opts.customUrl;
-  customUrl.setAttribute('aria-label', 'Custom engine address');
+  customUrl.setAttribute('aria-label', widgetText('Custom engine address'));
   const save = document.createElement('button');
   save.className = 'font-upload-button';
   save.type = 'button';
-  save.textContent = 'Save engine';
+  save.textContent = widgetText('Save engine');
   save.addEventListener('click', () => {
     const url = cleanCustomUrl(customUrl.value);
-    if (!url) { customUrl.setCustomValidity('Use an https address with %s in it.'); customUrl.reportValidity(); return; }
+    if (!url) { customUrl.setCustomValidity(widgetText('Use an https address with %s in it.')); customUrl.reportValidity(); return; }
     customUrl.setCustomValidity('');
     change({ customName: customName.value.trim() || 'Custom', customUrl: url, engine: 'custom' });
     renderWidgetsPanel();
@@ -4381,8 +4381,8 @@ function buildShortcutInputGroup(shortcut) {
   nameInput.type = 'text';
   nameInput.className = 'form-control';
   nameInput.maxLength = 28;
-  nameInput.placeholder = 'Name';
-  nameInput.setAttribute('aria-label', 'Name');
+  nameInput.placeholder = widgetText('Name');
+  nameInput.setAttribute('aria-label', widgetText('Name'));
   nameInput.value = shortcut?.name || '';
   const urlInput = document.createElement('input');
   urlInput.type = 'text';
@@ -4390,7 +4390,7 @@ function buildShortcutInputGroup(shortcut) {
   urlInput.inputMode = 'url';
   urlInput.spellcheck = false;
   urlInput.placeholder = 'youtube.com';
-  urlInput.setAttribute('aria-label', 'Website, e.g. youtube.com');
+  urlInput.setAttribute('aria-label', widgetText('Website, e.g. youtube.com'));
   urlInput.value = shortcut?.url?.replace(/^https?:\/\//i, '') || '';
   group.append(nameInput, urlInput);
   return { group, nameInput, urlInput };
@@ -4454,13 +4454,13 @@ function renderBookmarkEditor(widget, list) {
     const row = document.createElement('div');
     row.className = 'bookmark-editor-row';
     const { group, nameInput, urlInput } = buildShortcutInputGroup(shortcut);
-    wireShortcutAutoSave(widget, index, nameInput, urlInput, 'Enter a name for this bookmark.');
+    wireShortcutAutoSave(widget, index, nameInput, urlInput, widgetText('Enter a name for this bookmark.'));
     const remove = document.createElement('button');
     remove.className = 'bookmark-delete';
     remove.type = 'button';
     remove.innerHTML = TRASH_ICON;
-    remove.title = 'Delete bookmark';
-    remove.setAttribute('aria-label', `Delete bookmark ${index + 1}`);
+    remove.title = widgetText('Delete bookmark');
+    remove.setAttribute('aria-label', widgetText('Delete bookmark {n}', { n: index + 1 }));
     remove.addEventListener('click', () => { widget.shortcuts[index] = null; saveWidgets(); });
     row.append(group, remove);
     list.append(row);
@@ -4473,13 +4473,13 @@ function renderExpandableBookmarkEditor(widget, list) {
     const row = document.createElement('div');
     row.className = 'bookmark-editor-row bookmark-editor-row-v2';
     const { group, nameInput, urlInput } = buildShortcutInputGroup(shortcut);
-    wireShortcutAutoSave(widget, index, nameInput, urlInput, 'Enter a name for this site.');
+    wireShortcutAutoSave(widget, index, nameInput, urlInput, widgetText('Enter a name for this site.'));
     const remove = document.createElement('button');
     remove.className = 'bookmark-delete';
     remove.type = 'button';
     remove.innerHTML = TRASH_ICON;
-    remove.title = `Delete ${shortcut?.name || `site ${index + 1}`}`;
-    remove.setAttribute('aria-label', `Delete site ${index + 1}`);
+    remove.title = shortcut?.name ? widgetText('Delete {name}', { name: shortcut.name }) : widgetText('Delete site {n}', { n: index + 1 });
+    remove.setAttribute('aria-label', widgetText('Delete site {n}', { n: index + 1 }));
     remove.addEventListener('click', () => {
       widget.shortcuts.splice(index, 1);
       saveWidgets();
@@ -4491,6 +4491,7 @@ function renderExpandableBookmarkEditor(widget, list) {
   addSite.className = 'bookmark-add-site';
   addSite.type = 'button';
   addSite.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add site</span>';
+  addSite.querySelector('span').textContent = widgetText('Add site');
   addSite.addEventListener('click', () => {
     widget.shortcuts.push(null);
     safeSetItem(WIDGETS_KEY, JSON.stringify(widgets));
@@ -5260,6 +5261,7 @@ languageSelect.addEventListener('change', () => {
   // The cards are written with translateText(), so a new language needs a fresh
   // build; applyLanguage only rewrites text that is already on the page.
   renderWidgets();
+  renderWidgetsPanel();
   showWidgetTypeHelp();
   ['themeSelect', 'fontSelect', 'widgetTypeSelect'].forEach(id => document.getElementById(id)?.glideSelectRebuild?.());
 });
@@ -8251,8 +8253,8 @@ showWidgetTypeHelp();
 
 function askDeleteWidget(widget) {
   pendingDeleteId = widget.id;
-  document.getElementById('confirmDeleteTitle').textContent = `Delete widget “${widget.name}”?`;
-  document.getElementById('confirmDeleteBody').textContent = 'Its shortcuts and settings will be removed. This can’t be undone.';
+  document.getElementById('confirmDeleteTitle').textContent = widgetText('Delete widget “{name}”?', { name: widget.name });
+  document.getElementById('confirmDeleteBody').textContent = translateText('Its shortcuts and settings will be removed. This can’t be undone.');
   confirmDeleteDialog.showModal();
 }
 confirmDeleteDialog.addEventListener('close', () => {

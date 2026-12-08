@@ -68,9 +68,9 @@ body {
   left: 50%;
   z-index: 2;
   width: 216px;
-  padding: 17px;
+  padding: 16px;
   border: 1px solid rgba(255, 255, 255, 0.26);
-  border-radius: 25px;
+  border-radius: 24px;
   background: transparent;
   box-shadow: none;
   transform: translate(-50%, -50%);
@@ -117,7 +117,7 @@ body {
   justify-self: center;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--tabby-widget-accent) 15%, rgba(255, 255, 255, 0.13));
-  border-radius: 11px;
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.12);
   color: #f6f5ff;
   font: 600 15px var(--tabby-font);
@@ -479,11 +479,13 @@ body {
 .bookmark-delete {
   border-color: transparent;
   background: transparent;
-  color: #ff6b81;
+  color: var(--tabby-text-dim);
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
 }
-.bookmark-delete:hover {
+.bookmark-delete:hover, .bookmark-delete:focus-visible {
   border-color: rgba(255, 107, 129, 0.35);
   background: rgba(255, 107, 129, 0.12);
+  color: #ff6b81;
 }
 .bookmark-delete svg {
   display: block;
@@ -1107,6 +1109,12 @@ body:has(.widget-editor-slot:not(:empty)) .quick-controls {
   --tabby-radius-sm: 10px;
   --tabby-radius-md: 14px;
   --tabby-radius-lg: 18px;
+  /* Widget ink and surface. One set for every card, so a card's secondary text
+     stays legible on the default surface instead of one alpha per widget. */
+  --tabby-widget-ink-strong: rgba(255, 255, 255, 0.9);
+  --tabby-widget-ink-muted: rgba(255, 255, 255, 0.8);
+  --tabby-widget-surface: rgba(255, 255, 255, 0.14);
+  --tabby-widget-surface-hover: rgba(255, 255, 255, 0.24);
 }
 
 /* Panel: wider, solid surface, room for the floating buttons */
@@ -1624,8 +1632,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .weather-main { display: flex; align-items: center; justify-content: center; gap: 12px; }
 .weather-icon { display: grid; flex: 0 0 auto; width: min(calc(100cqh * 0.5), 56px); color: #fff; }
 .weather-icon svg { width: 100%; height: auto; }
-.weather-temp { font-size: min(calc(100cqh * 0.46), calc(100cqw * 0.22)); font-weight: 400; letter-spacing: -0.02em; line-height: 1; }
-.weather-details { display: grid; min-width: 0; gap: 1px; font-size: min(calc(100cqh * 0.13), 13px); color: rgba(255, 255, 255, 0.75); }
+.weather-temp { font-size: min(calc(100cqh * 0.46), calc(100cqw * 0.22)); font-weight: 400; letter-spacing: -0.02em; line-height: 1; font-variant-numeric: tabular-nums; }
+.weather-details { display: grid; min-width: 0; gap: 1px; font-size: min(calc(100cqh * 0.13), 13px); color: var(--tabby-widget-ink-strong); font-variant-numeric: tabular-nums; }
 .weather-label { color: #fff; font-weight: 500; }
 .weather-city, .weather-range { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @container (max-width: 210px) { .weather-details { display: none; } }
@@ -1974,17 +1982,19 @@ body.panel-dragging[data-panel-edge="nw"], body.panel-dragging[data-panel-edge="
 .notes-head { display: flex; flex: 0 0 auto; align-items: center; gap: 4px; }
 .notes-tabs { display: flex; min-width: 0; flex: 1; gap: 4px; overflow-x: auto; scrollbar-width: none; }
 .notes-tabs::-webkit-scrollbar { display: none; }
-.notes-tab, .notes-add { flex: 0 0 auto; min-height: 26px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: rgba(255, 255, 255, 0.55); font: 500 12px var(--tabby-font); white-space: nowrap; cursor: pointer; transition: background 0.2s, color 0.2s; }
+.notes-tab, .notes-add { flex: 0 0 auto; min-height: 26px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--tabby-widget-ink-muted); font: 500 12px var(--tabby-font); white-space: nowrap; cursor: pointer; transition: background 0.2s, color 0.2s; }
+/* A long note name is cut with an ellipsis instead of running under the plus. */
+.notes-tab { min-width: 0; max-width: 148px; overflow: hidden; text-overflow: ellipsis; }
 .notes-add { padding: 0 9px; font-size: 16px; line-height: 1; }
 .notes-add[hidden] { display: none; }
 .notes-tab:hover, .notes-add:hover { color: #fff; }
 .notes-tab[aria-selected="true"] { background: rgba(255, 255, 255, 0.16); color: #fff; }
 .notes-tab:focus-visible { outline: 2px solid var(--tabby-accent); outline-offset: 1px; }
 .notes-text { min-height: 0; flex: 1; width: 100%; padding: 2px 2px 0; border: 0; outline: none; resize: none; background: transparent; color: #fff; font: 400 14px/1.5 var(--tabby-font); scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--tabby-widget-accent) 48%, transparent) transparent; }
-.notes-text::placeholder { color: rgba(255, 255, 255, 0.4); }
+.notes-text::placeholder { color: rgba(255, 255, 255, 0.55); }
 .notes-foot { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; min-height: 20px; padding-right: 14px; }
-.notes-status { color: rgba(255, 255, 255, 0.45); font-size: 12px; }
-.notes-delete { padding: 2px 6px; border: 0; border-radius: 6px; background: transparent; color: rgba(255, 255, 255, 0.45); font: 500 12px var(--tabby-font); cursor: pointer; }
+.notes-status { color: var(--tabby-widget-ink-muted); font-size: 12px; }
+.notes-delete { padding: 2px 6px; border: 0; border-radius: 6px; background: transparent; color: var(--tabby-widget-ink-muted); font: 500 12px var(--tabby-font); cursor: pointer; }
 .notes-delete:hover { color: #ffb4b4; }
 .notes-delete[data-confirm="true"] { background: rgba(255, 90, 90, 0.25); color: #ffc9c9; }
 
@@ -3601,13 +3611,26 @@ dialog,
 }
 
 .home-folder[data-widget-type="todo"] { width: 240px; height: 240px; }
-.home-folder[data-widget-type="countdown"] { width: 250px; height: 220px; }
+.home-folder[data-widget-type="countdown"] { width: 250px; height: 250px; }
 .home-folder[data-widget-type="calendar"] { width: 250px; height: 255px; }
 .home-folder[data-widget-type="worldclock"] { width: 200px; height: 160px; }
 .home-folder[data-widget-type="sun"] { width: 210px; height: 150px; }
 .home-folder[data-widget-type="habits"] { width: 230px; height: 190px; }
 .home-folder[data-widget-type="quote"] { width: 230px; height: 170px; }
 .home-folder[data-widget-type="pomostats"] { width: 220px; height: 170px; }
+
+/* The card is a fixed box, so its body has to be the thing that grows: without
+   this the focus chart collapsed to 2px and a long to-do list painted past the
+   card's edge instead of scrolling. */
+.home-folder[data-widget-type="todo"],
+.home-folder[data-widget-type="countdown"],
+.home-folder[data-widget-type="calendar"],
+.home-folder[data-widget-type="worldclock"],
+.home-folder[data-widget-type="sun"],
+.home-folder[data-widget-type="habits"],
+.home-folder[data-widget-type="quote"],
+.home-folder[data-widget-type="pomostats"],
+.home-folder[data-widget-type="notes"] { display: flex; flex-direction: column; gap: 0; }
 
 .home-folder.move-mode .todo-body,
 .home-folder.move-mode .countdown-body,
@@ -3629,12 +3652,19 @@ dialog,
   flex: 0 0 auto;
   border: 0;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--tabby-widget-surface);
   color: inherit;
   font: 500 12px var(--tabby-font);
   cursor: pointer;
-  transition: background 0.2s, color 0.2s;
+  transition: background 0.15s, color 0.15s, transform 0.12s;
 }
+.todo-add-button:active,
+.habits-add-button:active,
+.wclock-add-button:active,
+.countdown-add-button:active,
+.calendar-nav:active,
+.quote-next:active,
+.sun-change:active { transform: scale(0.96); }
 
 .todo-add-button,
 .habits-add-button,
@@ -3653,7 +3683,7 @@ dialog,
 .countdown-add-button:hover,
 .calendar-nav:hover,
 .quote-next:hover,
-.sun-change:hover { background: rgba(255, 255, 255, 0.24); }
+.sun-change:hover { background: var(--tabby-widget-surface-hover); }
 
 .todo-delete,
 .countdown-delete,
@@ -3666,9 +3696,10 @@ dialog,
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: rgba(255, 255, 255, 0.5);
+  color: var(--tabby-widget-ink-muted);
   font: 500 15px/1 var(--tabby-font);
   cursor: pointer;
+  transition: background 0.15s, color 0.15s;
 }
 
 .todo-delete:hover,
@@ -3684,6 +3715,11 @@ dialog,
 .wclock-add,
 .countdown-add,
 .sun-search { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; }
+/* The countdown has two fields, so the name gets its own line and the date and
+   plus button share the next one; on one line the name placeholder was cut. */
+.countdown-add { flex-wrap: wrap; row-gap: 4px; }
+.countdown-add input:not([type="date"]) { flex: 1 1 100%; height: 30px; }
+.countdown-add input[type="date"] { flex: 1 1 auto; min-width: 0; }
 
 .todo-add input,
 .habits-add input,
@@ -3695,7 +3731,7 @@ dialog,
   padding: 0 10px;
   border: 0;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--tabby-widget-surface);
   color: inherit;
   font: 500 12px var(--tabby-font);
 }
@@ -3703,7 +3739,7 @@ dialog,
 .todo-add input::placeholder,
 .habits-add input::placeholder,
 .sun-search input::placeholder,
-.countdown-add input::placeholder { color: rgba(255, 255, 255, 0.5); }
+.countdown-add input::placeholder { color: var(--tabby-widget-ink-muted); }
 
 .todo-add input:focus-visible,
 .habits-add input:focus-visible,
@@ -3730,28 +3766,28 @@ dialog,
 .todo-label { display: flex; min-width: 0; flex: 1; align-items: flex-start; gap: 8px; padding: 4px 0; cursor: pointer; }
 .todo-label input { flex: 0 0 auto; width: 14px; height: 14px; margin: 2px 0 0; accent-color: currentColor; cursor: pointer; }
 .todo-text { font: 500 13px/1.35 var(--tabby-font); overflow-wrap: anywhere; }
-.todo-item.done .todo-text { opacity: 0.5; text-decoration: line-through; }
+.todo-item.done .todo-text { opacity: 0.68; text-decoration: line-through; }
 
 /* Countdown */
-.countdown-list { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; gap: 6px; overflow-y: auto; scrollbar-width: thin; }
-.countdown-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 2px 8px; }
-.countdown-days { min-width: 30px; font: 700 18px/1 var(--tabby-font); font-variant-numeric: tabular-nums; }
-.countdown-main { display: flex; min-width: 0; flex-direction: column; gap: 1px; }
-.countdown-name { font: 600 12px/1.3 var(--tabby-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.countdown-when { color: rgba(255, 255, 255, 0.6); font: 500 11px/1.3 var(--tabby-font); }
+.countdown-list { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; gap: 4px; overflow-y: auto; scrollbar-width: thin; }
+.countdown-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; }
+.countdown-row.is-past .countdown-when { color: var(--tabby-widget-ink-muted); }
+.countdown-main { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.countdown-name { overflow: hidden; font: 600 12px/1.3 var(--tabby-font); text-overflow: ellipsis; white-space: nowrap; }
+.countdown-when { font: 600 18px/1.2 var(--tabby-font); font-variant-numeric: tabular-nums; }
 .countdown-date {
   grid-column: 1 / -1;
   width: 100%;
-  height: 24px;
-  padding: 0 6px;
+  height: 28px;
+  padding: 0 8px;
   border: 0;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  background: var(--tabby-widget-surface);
   color: inherit;
-  font: 500 11px var(--tabby-font);
+  font: 500 12px var(--tabby-font);
   color-scheme: dark;
 }
-.countdown-delete { grid-row: 1; grid-column: 3; }
+.countdown-delete { grid-row: 1; grid-column: 2; }
 
 /* Calendar */
 .calendar-body { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: 6px; width: 100%; color: var(--widget-text, #fff); }
@@ -3759,16 +3795,17 @@ dialog,
 .calendar-title { flex: 1; text-align: center; font: 600 13px var(--tabby-font); }
 .calendar-nav { width: 26px; height: 26px; padding: 0; font-size: 15px; line-height: 1; }
 .calendar-grid { display: grid; min-height: 0; flex: 1; grid-template-columns: repeat(7, 1fr); gap: 2px; }
-.calendar-weekday { display: flex; align-items: center; justify-content: center; color: rgba(255, 255, 255, 0.55); font: 600 10px var(--tabby-font); }
-.calendar-day { display: flex; align-items: center; justify-content: center; border-radius: 6px; font: 500 11px var(--tabby-font); font-variant-numeric: tabular-nums; }
+.calendar-weekday { display: flex; align-items: center; justify-content: center; color: var(--tabby-widget-ink-muted); font: 500 11px var(--tabby-font); }
+.calendar-day { display: flex; align-items: center; justify-content: center; border-radius: 6px; color: var(--tabby-widget-ink-strong); font: 500 12px var(--tabby-font); font-variant-numeric: tabular-nums; }
 .calendar-day.blank { visibility: hidden; }
-.calendar-day.weekend { color: rgba(255, 255, 255, 0.65); }
-.calendar-day.today { background: rgba(255, 255, 255, 0.85); color: #1b1b1b; font-weight: 700; }
+.calendar-day.weekend { color: var(--tabby-widget-ink-muted); }
+/* Today is the one figure in the card that matters, so it takes the accent. */
+.calendar-day.today { background: var(--tabby-accent); color: var(--tabby-accent-ink); font-weight: 600; }
 
 /* World clock */
 .wclock-list { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; gap: 3px; overflow-y: auto; scrollbar-width: thin; }
 .wclock-row { display: flex; align-items: baseline; gap: 6px; }
-.wclock-name { flex: 1; overflow: hidden; color: rgba(255, 255, 255, 0.7); font: 500 12px var(--tabby-font); text-overflow: ellipsis; white-space: nowrap; }
+.wclock-name { flex: 1; overflow: hidden; color: var(--tabby-widget-ink-muted); font: 500 12px var(--tabby-font); text-overflow: ellipsis; white-space: nowrap; }
 .wclock-time { font: 600 15px var(--tabby-font); font-variant-numeric: tabular-nums; }
 .wclock-add select {
   min-width: 0;
@@ -3777,7 +3814,7 @@ dialog,
   padding: 0 6px;
   border: 0;
   border-radius: 7px;
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--tabby-widget-surface);
   color: inherit;
   font: 500 11px var(--tabby-font);
 }
@@ -3789,26 +3826,26 @@ dialog,
 .sun-change { height: 24px; padding: 0 8px; font-size: 11px; }
 .sun-times { display: flex; min-height: 0; flex: 1; flex-direction: column; justify-content: center; gap: 4px; }
 .sun-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.sun-row-label { color: rgba(255, 255, 255, 0.65); font: 500 11px var(--tabby-font); }
+.sun-row-label { color: var(--tabby-widget-ink-muted); font: 500 11px var(--tabby-font); }
 .sun-row-value { font: 600 14px var(--tabby-font); font-variant-numeric: tabular-nums; }
 .sun-results { display: flex; min-height: 0; flex-direction: column; gap: 3px; overflow-y: auto; scrollbar-width: thin; }
 .sun-city {
   padding: 5px 8px;
   border: 0;
   border-radius: 7px;
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--tabby-widget-surface);
   color: inherit;
   font: 500 12px var(--tabby-font);
   text-align: left;
   cursor: pointer;
 }
-.sun-city:hover { background: rgba(255, 255, 255, 0.2); }
+.sun-city:hover { background: var(--tabby-widget-surface-hover); }
 
 /* Habits */
 .habits-list { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; gap: 8px; overflow-y: auto; scrollbar-width: thin; }
 .habit-row { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 2px 6px; }
 .habit-name { overflow: hidden; font: 600 12px var(--tabby-font); text-overflow: ellipsis; white-space: nowrap; }
-.habit-streak { color: rgba(255, 255, 255, 0.6); font: 600 11px var(--tabby-font); font-variant-numeric: tabular-nums; }
+.habit-streak { color: var(--tabby-widget-ink-muted); font: 500 11px var(--tabby-font); font-variant-numeric: tabular-nums; }
 .habit-days { display: flex; grid-column: 1 / -1; gap: 4px; }
 .habit-day {
   flex: 1;
@@ -3816,25 +3853,28 @@ dialog,
   padding: 0;
   border: 0;
   border-radius: 5px;
-  background: rgba(255, 255, 255, 0.12);
-  color: rgba(255, 255, 255, 0.6);
-  font: 600 9px var(--tabby-font);
+  background: var(--tabby-widget-surface);
+  color: var(--tabby-widget-ink-muted);
+  font: 500 10px var(--tabby-font);
   cursor: pointer;
-  transition: background 0.2s, color 0.2s;
+  transition: background 0.15s, color 0.15s, transform 0.12s;
 }
-.habit-day:hover { background: rgba(255, 255, 255, 0.22); }
-.habit-day.done { background: rgba(255, 255, 255, 0.88); color: #1b1b1b; }
+.habit-day:hover { background: var(--tabby-widget-surface-hover); }
+.habit-day:active { transform: scale(0.94); }
+.habit-day.done { background: var(--tabby-accent); color: var(--tabby-accent-ink); }
 .habit-day.today { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.75); }
 
 /* Quote */
 .quote-text { display: flex; flex: 1; align-items: center; margin: 0; font: 500 14px/1.45 var(--tabby-font); }
-.quote-author { color: rgba(255, 255, 255, 0.65); font: 600 11px var(--tabby-font); font-style: normal; }
+.quote-author { color: var(--tabby-widget-ink-muted); font: 500 11px var(--tabby-font); font-style: normal; }
 .quote-next { align-self: flex-start; height: 24px; padding: 0 10px; font-size: 11px; }
 
 /* Focus stats */
 .pomostats-chart { display: flex; min-height: 0; flex: 1 1 auto; align-items: flex-end; gap: 5px; }
-.pomostats-bar { display: flex; flex: 1; height: 100%; align-items: flex-end; border-radius: 4px; background: rgba(255, 255, 255, 0.1); }
-.pomostats-fill { width: 100%; min-height: 2px; border-radius: 4px; background: rgba(255, 255, 255, 0.8); transition: height 0.25s ease; }
+.pomostats-bar { display: flex; flex: 1; height: 100%; align-items: flex-end; border-radius: 4px; background: var(--tabby-widget-surface); }
+.pomostats-fill { width: 100%; min-height: 2px; border-radius: 4px; background: var(--tabby-widget-ink-muted); transition: height 0.25s ease; }
+/* Today is the bar to read first; the rest of the week stays neutral. */
+.pomostats-bar.is-today .pomostats-fill { background: var(--tabby-accent); }
 .pomostats-labels { display: flex; gap: 5px; }
-.pomostats-label { flex: 1; text-align: center; color: rgba(255, 255, 255, 0.55); font: 600 10px var(--tabby-font); }
-.pomostats-total { margin: 0; color: rgba(255, 255, 255, 0.75); font: 500 11px var(--tabby-font); }
+.pomostats-label { flex: 1; text-align: center; color: var(--tabby-widget-ink-muted); font: 500 11px var(--tabby-font); }
+.pomostats-total { margin: 0; color: var(--tabby-widget-ink-strong); font: 500 11px var(--tabby-font); font-variant-numeric: tabular-nums; }

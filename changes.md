@@ -2,6 +2,27 @@
 
 Newest first. Each entry says what changed, in which files, and why.
 
+## 2026-12-08 - A design pass over the new tab: one accent, quieter chrome, text that reads
+
+**Asked for:** try the fixes from the "20 fixes for sloppy AI designs" checklist on the page.
+
+**newtab.css** - the eight widget cards now take their ink and surfaces from four tokens (`--tabby-widget-ink-strong`, `--tabby-widget-ink-muted`, `--tabby-widget-surface`, `--tabby-widget-surface-hover`) instead of one alpha per widget. Cards sit on the 4px grid: 24px radius with 16px padding, so the inner cell drops to 8px and the corners nest. Secondary text in the cards moves from 50-65% white to 80%, which is about 3.1:1 to 4.7:1 on the default card, and the labels that were 9-10px are a size larger. The accent now marks the figures that matter: today in the calendar, today's bar in the focus chart and the ticked habit days, with the accent ink on top, where white was used before. Delete icons in the widget list are muted at rest and turn red on hover or focus, and the small card buttons press down 4% instead of sitting still.
+
+Numbers line up: the weather temperature and range, the focus total and the opacity value are tabular. A long note name ends in an ellipsis instead of running under the plus, and a countdown name does the same. The countdown card says its number once - the badge repeated what "In 125 days" already said - so each event is a name, that phrase and its date box; past dates dim and keep the phrase. Its add form is two lines now, because on one line the name placeholder was cut to "What is com".
+
+The widget card is a flex column, which is what its bodies were already written for. That fixes the focus chart collapsing to 2px and a to-do list painting past the card edge: lists now scroll inside their card. The countdown card is 250 tall so two events and the add form fit.
+
+**newtab.js** - the countdown drops the duplicate badge, adds `is-past` to events that have passed, and gives today's focus bar an `is-today` class. `noteLabel` keeps 40 characters instead of 14; CSS shortens the tab. No new strings, so the translations are untouched.
+
+**newtab.html** - the first settings tab reads "Wallpaper", like the section under it and the rest of the panel, instead of "Background". The existing `Wallpaper` translation is reused in all seven languages.
+
+**Checked** - real extension, Chromium 142, headless, `chrome://newtab`, thirteen widgets seeded:
+- The focus chart draws seven bars where it was 2px of dashes, today's bar is the accent (`rgb(137, 164, 130)`), and a 14-task to-do list scrolls inside its 240px card instead of spilling out.
+- Countdown reads `Trip to Samarkand / In 125 days / 04/12/2027` and `Renew passport / 18 days ago / 11/20/2026`, both date boxes visible; switching to Russian gives `Через 125 дней` and `18 дней назад` with tab `Обои`.
+- The notes tab reads `Invoice for March` where it read `Invoice for Ma`; the calendar marks today in the accent; the widget list shows muted delete icons and the `Wallpaper` tab.
+- No page errors. The only console error is the update check's 404 from `api.github.com`.
+- Not changed, because the checklist item does not apply: there are no emoji, italics, monospace labels, gradients or filler badges on this page, and the hero and product-preview items belong to a marketing page. The sunrise card still shows a dash while its request finishes rather than a skeleton like the weather card.
+
 ## 2026-12-07 - Habits keep their streak in the morning, and the eight widgets speak all seven languages
 
 **Asked for:** stop the habit streak dropping to 0 before the day is ticked, then translate the new widget UI strings like the rest of the extension.

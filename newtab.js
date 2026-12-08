@@ -2645,7 +2645,7 @@ function ensureNotes(widget) {
 }
 function noteLabel(note) {
   const line = note.text.split('\n').find(l => l.trim());
-  return line ? line.trim().slice(0, 14) : 'New note';
+  return line ? line.trim().slice(0, 40) : 'New note';
 }
 
 let notesPanelCount = 0;
@@ -3041,9 +3041,7 @@ function buildCountdownBody(widget) {
       const days = daysUntil(item.date);
       const row = document.createElement('div');
       row.className = 'countdown-row';
-      const badge = document.createElement('span');
-      badge.className = 'countdown-days';
-      badge.textContent = days === null ? '—' : days === 0 ? widgetText('Today') : String(Math.abs(days));
+      if (days !== null && days < 0) row.classList.add('is-past');
       const main = document.createElement('span');
       main.className = 'countdown-main';
       const title = document.createElement('span');
@@ -3051,6 +3049,8 @@ function buildCountdownBody(widget) {
       title.textContent = item.name;
       const when = document.createElement('span');
       when.className = 'countdown-when';
+      // One number, said once: "In 125 days" carries the count and its unit, and
+      // the date box underneath shows the day the count is for.
       when.textContent = countdownLabel(days);
       main.append(title, when);
       const change = document.createElement('input');
@@ -3074,7 +3074,7 @@ function buildCountdownBody(widget) {
         persistWidgets();
         paint();
       });
-      row.append(badge, main, change, del);
+      row.append(main, change, del);
       list.append(row);
     });
     form.hidden = events.length >= COUNTDOWN_MAX;
@@ -3580,13 +3580,14 @@ function buildFocusStatsBody(widget) {
   }
   const max = Math.max(1, ...days.map(day => day.count));
   const week = days.reduce((total, day) => total + day.count, 0);
+  const todayKey = dateKey();
   const chart = document.createElement('div');
   chart.className = 'pomostats-chart';
   chart.setAttribute('role', 'img');
   chart.setAttribute('aria-label', widgetText('Focus sessions in the last seven days: {list}', { list: days.map(day => day.count).join(', ') }));
   days.forEach(day => {
     const bar = document.createElement('span');
-    bar.className = 'pomostats-bar';
+    bar.className = day.key === todayKey ? 'pomostats-bar is-today' : 'pomostats-bar';
     bar.title = widgetText('{count} on {date}', { count: day.count, date: day.date });
     const fill = document.createElement('span');
     fill.className = 'pomostats-fill';

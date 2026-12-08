@@ -3030,8 +3030,38 @@ function buildCountdownBody(widget) {
   add.textContent = '+';
   add.title = widgetText('Add countdown');
   add.setAttribute('aria-label', widgetText('Add countdown'));
-  form.append(name, date, add);
-  body.append(list, form);
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'countdown-cancel';
+  cancel.textContent = '×';
+  cancel.title = widgetText('Cancel');
+  cancel.setAttribute('aria-label', widgetText('Cancel'));
+  form.append(name, date, cancel, add);
+
+  // The two-field form is tall enough to push a second date out of a 220px card,
+  // so it opens from one compact button and closes again after a date is added.
+  const compose = document.createElement('button');
+  compose.type = 'button';
+  compose.className = 'countdown-compose';
+  const composePlus = document.createElement('span');
+  composePlus.className = 'countdown-compose-plus';
+  composePlus.setAttribute('aria-hidden', 'true');
+  composePlus.textContent = '+';
+  const composeLabel = document.createElement('span');
+  composeLabel.textContent = widgetText('Add countdown');
+  compose.append(composePlus, composeLabel);
+  let composing = false;
+  compose.addEventListener('click', () => {
+    composing = true;
+    paint();
+    name.focus();
+  });
+  cancel.addEventListener('click', () => {
+    composing = false;
+    paint();
+    compose.focus();
+  });
+  body.append(list, compose, form);
 
   const paint = () => {
     const events = countdownEvents(widget);
@@ -3077,7 +3107,10 @@ function buildCountdownBody(widget) {
       row.append(main, change, del);
       list.append(row);
     });
-    form.hidden = events.length >= COUNTDOWN_MAX;
+    const atMax = events.length >= COUNTDOWN_MAX;
+    form.hidden = atMax || !composing;
+    compose.hidden = atMax || composing;
+    compose.setAttribute('aria-expanded', String(composing));
   };
   form.addEventListener('submit', event => {
     event.preventDefault();
@@ -3088,9 +3121,10 @@ function buildCountdownBody(widget) {
     events.push({ id: widgetUid('c'), name: title, date: date.value });
     name.value = '';
     date.value = '';
+    composing = false;
     persistWidgets();
     paint();
-    name.focus();
+    compose.focus();
   });
   paint();
   return body;
@@ -3769,6 +3803,9 @@ function applyWidgetAppearance(widget, card) {
   const savedOpacityNumber = Number(savedOpacity);
   const opacity = savedOpacity == null || !Number.isFinite(savedOpacityNumber) ? 85 : Math.max(0, Math.min(100, savedOpacityNumber));
   card.style.backgroundColor = `color-mix(in srgb, ${color} ${opacity}%, transparent)`;
+  // The readable scrim from the stylesheet only belongs on a card that has a
+  // surface at all; at 0% opacity the person asked for no background.
+  card.style.backgroundImage = opacity > 0 ? '' : 'none';
   card.classList.toggle('no-outline', widget.appearance?.outline === false);
   const textColor = /^#[\da-f]{6}$/i.test(widget.appearance?.textColor || '') ? widget.appearance.textColor : '';
   card.classList.toggle('has-text-color', Boolean(textColor));

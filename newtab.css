@@ -72,6 +72,10 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.26);
   border-radius: 24px;
   background: transparent;
+  /* A neutral scrim under the card's own tint. Over a bright wallpaper the tinted
+     surface alone was light enough to drop white text to 3.2:1; 25% keeps the
+     cards readable on any photo without adding a second colour. */
+  background-image: linear-gradient(rgba(12, 16, 12, 0.25), rgba(12, 16, 12, 0.25));
   box-shadow: none;
   transform: translate(-50%, -50%);
   backdrop-filter: none;
@@ -3716,10 +3720,48 @@ dialog,
 .countdown-add,
 .sun-search { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; }
 /* The countdown has two fields, so the name gets its own line and the date and
-   plus button share the next one; on one line the name placeholder was cut. */
+   buttons share the next one; on one line the name placeholder was cut. */
 .countdown-add { flex-wrap: wrap; row-gap: 4px; }
+.countdown-add[hidden] { display: none; }
 .countdown-add input:not([type="date"]) { flex: 1 1 100%; height: 30px; }
 .countdown-add input[type="date"] { flex: 1 1 auto; min-width: 0; }
+
+/* The closed composer is one 28px line, which leaves a 220px card room for two
+   dates and their boxes. It opens on click and closes after each added date. */
+.countdown-compose {
+  display: flex;
+  width: 100%;
+  height: 28px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--tabby-widget-surface);
+  color: var(--tabby-widget-ink-muted);
+  font: 500 12px var(--tabby-font);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, transform 0.12s;
+}
+.countdown-compose:hover { background: var(--tabby-widget-surface-hover); color: var(--tabby-widget-ink-strong); }
+.countdown-compose:active { transform: scale(0.98); }
+.countdown-compose[hidden] { display: none; }
+.countdown-compose-plus { font-size: 15px; line-height: 1; }
+.countdown-cancel {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--tabby-widget-surface);
+  color: var(--tabby-widget-ink-muted);
+  font: 500 16px/1 var(--tabby-font);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.countdown-cancel:hover { background: var(--tabby-widget-surface-hover); color: var(--tabby-widget-ink-strong); }
 
 .todo-add input,
 .habits-add input,

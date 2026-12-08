@@ -2,6 +2,20 @@
 
 Newest first. Each entry says what changed, in which files, and why.
 
+## 2026-12-08 - Countdown cards fit at 220 again, and the cards stay readable on a bright wallpaper
+
+**Asked for:** existing countdown widgets that are still 220px tall cut off their second event, and the new muted text needed checking over a bright wallpaper.
+
+**newtab.js** - the add form sat open under the list and took 72px, which a 220px card does not have once it holds two dates. It now opens from a 28px `+ Add countdown` button and closes again on `×` or after a date is added, leaving 150px for the list at 220. `Add countdown` and `Cancel` were already translated, so no new strings. The form's hidden state also works now: `.countdown-add` is `display: flex`, which overrode the `hidden` attribute, so the form stayed visible even at four dates.
+
+**newtab.css** - `.countdown-add[hidden]` is display:none; the composer and its cancel button share the widget surface tokens and the same press feedback as the other card buttons. The card also gets a neutral 25% scrim (`linear-gradient(rgba(12,16,12,0.25), rgba(12,16,12,0.25))`) under its own tint. The tint at 85% opacity was light enough over a bright photo that even plain white text dropped to 4.0:1, so no alpha on the text could fix it; the scrim darkens the card instead of the text and leaves every other colour alone. A card whose background opacity is 0 keeps none of it, since that card asked for no surface.
+
+**Checked** - real extension, Chromium 142, headless, `chrome://newtab`, ten widgets seeded.
+- Countdown at 220: two rows of 71px, list 150px of 150px, overflow 0, and the composer reads `+ Add countdown`. At 250, 180px of 180px, overflow 0. In Russian, `+ Добавить отсчёт` is not clipped, `Через 125 дней` and `18 дней назад` fit, and the overflow is 0.
+- Composer: closed shows the button and hides the form; opening shows the form, hides the button and focuses the name; adding a date closes it, puts the focus on the button and shows `In 38 days`; `×` closes it and returns the focus. With three dates at 220 the list scrolls, which is what the card now does instead of cutting a row.
+- Contrast measured from the rendered card colour (tint over the backdrop, scrim included) against each text colour: on a paper-bright `#f4f1e8` wallpaper the muted labels went from 3.2:1 to 4.6:1 and primary white from 4.0:1 to 6.0:1; on a bright sky `#d9e7f6` muted went from 3.3:1 to 4.6:1; on a mid photo `#a8b3a2` from 3.6:1 to 5.0:1. The calendar weekday and weekend, world clock names, habit streak and day letters, sun labels, focus labels and total, quote author, notes status, todo placeholders and the new composer line all share the two tokens, so they move together.
+- No page errors and no new console output.
+
 ## 2026-12-08 - A design pass over the new tab: one accent, quieter chrome, text that reads
 
 **Asked for:** try the fixes from the "20 fixes for sloppy AI designs" checklist on the page.

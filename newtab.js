@@ -1298,10 +1298,10 @@ function syncWindowTokens() {
   const root = document.documentElement;
   const styles = getComputedStyle(root);
   const read = (name, fallback) => styles.getPropertyValue(name).trim() || fallback;
-  const panel = parseCssColor(read('--tabby-ui-background', '#222b24'));
-  const button = parseCssColor(read('--tabby-button-bg', '#5c7057'));
-  const accent = parseCssColor(read('--tabby-accent', '#89a482'));
-  const accentLight = read('--tabby-accent-light', '#afc1aa');
+  const panel = parseCssColor(read('--tabby-ui-background', '#000000'));
+  const button = parseCssColor(read('--tabby-button-bg', '#1a1a1a'));
+  const accent = parseCssColor(read('--tabby-accent', '#ffffff'));
+  const accentLight = read('--tabby-accent-light', '#f2f2f2');
   const light = colorLuminance(panel) > WINDOW_RAMP_LIGHT_ABOVE;
   const ramp = light ? WINDOW_RAMP.light : WINDOW_RAMP.dark;
   const fitSurface = (target, above) => {
@@ -1352,7 +1352,7 @@ function syncWindowTokens() {
 function initInterfaceColor() {
   const input = document.getElementById('interfaceColorInput');
   const saved = localStorage.getItem(INTERFACE_COLOR_KEY);
-  const color = /^#[\da-f]{6}$/i.test(saved || '') ? saved : '#89a482';
+  const color = /^#[\da-f]{6}$/i.test(saved || '') ? saved : '#ffffff';
   input.value = color;
   applyInterfaceColor(color);
   syncWindowTokens();
@@ -1367,7 +1367,7 @@ function initInterfaceColor() {
 function initUiBackgroundColor() {
   const input = document.getElementById('uiBackgroundColorInput');
   const saved = localStorage.getItem(UI_BACKGROUND_KEY);
-  const color = /^#[\da-f]{6}$/i.test(saved || '') ? saved : '#222b24';
+  const color = /^#[\da-f]{6}$/i.test(saved || '') ? saved : '#000000';
   input.value = color;
   document.documentElement.style.setProperty('--tabby-ui-background', color);
   syncWindowTokens();
@@ -1382,7 +1382,7 @@ function initUiBackgroundColor() {
 function initButtonBackgroundColor() {
   const input = document.getElementById('buttonBackgroundColorInput');
   const saved = localStorage.getItem(BUTTON_BACKGROUND_KEY);
-  const color = /^#[\da-f]{6}$/i.test(saved || '') ? saved : '#5c7057';
+  const color = /^#[\da-f]{6}$/i.test(saved || '') ? saved : '#1a1a1a';
   input.value = color;
   document.documentElement.style.setProperty('--tabby-button-bg', color);
   syncWindowTokens();
@@ -1397,7 +1397,7 @@ function initButtonBackgroundColor() {
 const THEMES_KEY = 'tabby-themes-v1';
 const BUILTIN_THEMES = [
   // Palette from Color Hunt: https://colorhunt.co/palette/5c705789a482acc5a6d1edd3
-  { id: 'stone', name: 'Sage path', tag: 'Default', accent: '#89a482', surface: '#5c7057', ui: '#222b24' },
+  { id: 'stone', name: 'Black and white', tag: 'Default', accent: '#ffffff', surface: '#1a1a1a', ui: '#000000' },
   { id: 'lavender', name: 'Lavender', tag: 'Soft lilac', accent: '#c3b1ff', surface: '#3a3354', ui: '#2a2439' },
   { id: 'pumpkin', name: 'Pumpkin spice', tag: 'Warm & cozy', accent: '#be5103', surface: '#544823', ui: '#332216' },
   { id: 'winter', name: 'Winter chill', tag: 'Icy & calm', accent: '#b8e3e9', surface: '#4f7c82', ui: '#0b2e33' },
@@ -1465,6 +1465,16 @@ function migrateStoneToSage() {
   if (localStorage.getItem(SAGE_DEFAULT_KEY)) return;
   safeSetItem(SAGE_DEFAULT_KEY, 'done');
   const previous = { [INTERFACE_COLOR_KEY]: '#a5a58d', [UI_BACKGROUND_KEY]: '#1e1d1a', [BUTTON_BACKGROUND_KEY]: '#34322e' };
+  const stored = Object.keys(previous).map(key => (localStorage.getItem(key) || '').toLowerCase());
+  if (stored.every((value, i) => value === Object.values(previous)[i])) applyThemeColors(BUILTIN_THEMES[0]);
+}
+
+// The default is black and white now. A tab still showing the old green default moves once.
+const MONO_DEFAULT_KEY = 'tabby-default-mono-v1';
+function migrateDefaultThemeToMono() {
+  if (localStorage.getItem(MONO_DEFAULT_KEY)) return;
+  safeSetItem(MONO_DEFAULT_KEY, 'done');
+  const previous = { [INTERFACE_COLOR_KEY]: '#89a482', [UI_BACKGROUND_KEY]: '#222b24', [BUTTON_BACKGROUND_KEY]: '#5c7057' };
   const stored = Object.keys(previous).map(key => (localStorage.getItem(key) || '').toLowerCase());
   if (stored.every((value, i) => value === Object.values(previous)[i])) applyThemeColors(BUILTIN_THEMES[0]);
 }
@@ -1877,7 +1887,7 @@ function celebrate(card) {
     size: (4 + Math.random() * 5) * ratio,
     spin: Math.random() * Math.PI,
     spinSpeed: (Math.random() - 0.5) * 0.3,
-    color: colors[Math.floor(Math.random() * colors.length)] || '#89a482'
+    color: colors[Math.floor(Math.random() * colors.length)] || '#ffffff'
   }));
   const started = performance.now();
   const frame = now => {
@@ -3781,7 +3791,7 @@ function favScale(widget) {
 
 // The button/panel surface of the theme that is on screen right now, as a hex
 // string, so a new widget can start out matching the rest of the page.
-function themeSurfaceColor(fallback = '#5c7057') {
+function themeSurfaceColor(fallback = '#1a1a1a') {
   if (typeof getComputedStyle !== 'function' || !document.documentElement) return fallback;
   const raw = getComputedStyle(document.documentElement).getPropertyValue('--tabby-button-bg').trim();
   if (!raw) return fallback;
@@ -5275,6 +5285,7 @@ initFontSettings()
 migrateOldLavender();
 migrateDefaultThemeToStone();
 migrateStoneToSage();
+migrateDefaultThemeToMono();
 initInterfaceColor();
 initUiBackgroundColor();
 initButtonBackgroundColor();
@@ -5508,7 +5519,7 @@ const waterColors = () => {
   if (water.lineColor) return [water.lineColor, water.lineColor, water.lineColor];
   const styles = getComputedStyle(document.documentElement);
   const read = (name, fallback) => styles.getPropertyValue(name).trim() || fallback;
-  return [read('--tabby-accent', '#89a482'), read('--tabby-accent-light', '#afc1aa'), read('--tabby-accent', '#89a482')];
+  return [read('--tabby-accent', '#ffffff'), read('--tabby-accent-light', '#f2f2f2'), read('--tabby-accent', '#ffffff')];
 };
 
 const waterParseCache = new Map();

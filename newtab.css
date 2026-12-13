@@ -2,16 +2,16 @@
 :root {
   color-scheme: dark;
   --tabby-font: Arial, sans-serif;
-  --tabby-accent: #89a482;
-  --tabby-accent-light: #afc1aa;
-  --tabby-accent-muted: #9eb499;
-  --tabby-accent-border: #687d63;
-  --tabby-accent-deep: #60735b;
-  --tabby-accent-dark: #556651;
-  --tabby-accent-ink: #1b2030;
-  --tabby-ui-background: #222b24;
-  --tabby-widget-accent: #89a482;
-  --tabby-button-bg: #5c7057;
+  --tabby-accent: #ffffff;
+  --tabby-accent-light: #f2f2f2;
+  --tabby-accent-muted: #d9d9d9;
+  --tabby-accent-border: #8a8a8a;
+  --tabby-accent-deep: #666666;
+  --tabby-accent-dark: #4d4d4d;
+  --tabby-accent-ink: #000000;
+  --tabby-ui-background: #000000;
+  --tabby-widget-accent: #ffffff;
+  --tabby-button-bg: #1a1a1a;
   --tabby-edge: color-mix(in srgb, var(--tabby-accent) 30%, var(--tabby-button-bg));
   --tabby-edge-soft: color-mix(in srgb, var(--tabby-accent) 18%, var(--tabby-ui-background));
 }

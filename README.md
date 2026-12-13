@@ -1,4 +1,4 @@
-> I'm a student and can't pay the $5 Chrome Web Store fee, so Tabby isn't there yet. If you can help, please contact me: [guns.lol/asadjon](https://guns.lol/asadjon) or [My email](https://gmail.com/ochilovich@gmail.com) 
+> I'm a student and can't pay the $5 Chrome Web Store fee, so Tabby isn't there yet. If you can help, please contact me: [guns.lol/asadjon](https://guns.lol/asadjon) or [My email](ochilovich@gmail.com) 
 
 # Tabby
 

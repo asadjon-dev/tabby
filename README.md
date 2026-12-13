@@ -15,11 +15,13 @@ A new tab page for Chrome, Edge and other Chromium browsers. Put your own photo 
 
 ## Install
 
-1. Download this repo (green **Code** button → **Download ZIP**) and unzip it
+1. Download [tabby.zip](https://github.com/asadjon-dev/tabby/releases/latest/download/tabby.zip) from the [Releases page](https://github.com/asadjon-dev/tabby/releases) and unzip it
 2. Open `chrome://extensions` (or `edge://extensions`)
 3. Turn on **Developer mode**
 4. Click **Load unpacked** and pick the folder that has `manifest.json`
 5. Open a new tab
+
+If the download link does not work yet, use the green **Code** button → **Download ZIP** on this page instead.
 
 ## Video guide
 

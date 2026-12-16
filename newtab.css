@@ -78,6 +78,9 @@ body {
   background-image: linear-gradient(rgba(12, 16, 12, 0.25), rgba(12, 16, 12, 0.25));
   box-shadow: none;
   transform: translate(-50%, -50%);
+  /* A narrow window scales the card down from this corner, so its left and top
+     stay where the saved position puts them. */
+  transform-origin: top left;
   backdrop-filter: none;
   pointer-events: auto;
 }
@@ -112,6 +115,31 @@ body {
   color: var(--tabby-text-dim);
   font-size: 12px;
   text-align: center;
+}
+/* Empty Favorites list: the card itself offers the way to add the first site */
+.folder-add-site {
+  grid-column: 1 / -1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  justify-self: stretch;
+  width: 100%;
+  min-height: 36px;
+  margin: 6px 0;
+  padding: 0 14px;
+  border: 1px dashed color-mix(in srgb, var(--tabby-widget-accent, var(--tabby-accent)) 55%, transparent);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--tabby-text);
+  font: 500 13px var(--tabby-font);
+  cursor: pointer;
+  transition: border-color 0.12s ease, color 0.12s ease, background 0.12s ease;
+}
+.folder-add-site svg { flex: none; }
+.folder-add-site:hover {
+  border-color: var(--tabby-accent);
+  background: color-mix(in srgb, var(--tabby-accent) 16%, transparent);
 }
 .home-folder-cell {
   display: grid;
@@ -798,6 +826,8 @@ body:has(.widget-editor-slot:not(:empty)) .quick-controls {
   color: var(--tabby-text-dim);
   font-size: 12px;
 }
+/* Favorites asks for the website only, so its hidden name row must stay hidden */
+.shortcut-dialog label[hidden], .shortcut-dialog input[hidden] { display: none; }
 .shortcut-dialog input {
   width: 100%;
   height: 42px;
@@ -1156,7 +1186,23 @@ body:has(.widget-editor-slot:not(:empty)) .quick-controls {
 }
 .custom-color-row { padding: 12px 12px; border-color: var(--tabby-line); border-radius: var(--tabby-radius-md); }
 .custom-color-row label { font-size: 13px; font-weight: 500; }
-.interface-color-help { color: var(--tabby-text-dim); font-size: 12px; line-height: 1.35; }
+.interface-color-help {
+  color: var(--tabby-text-dim);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+/* "Turn off info": the help texts and the info icons step aside, the controls stay.
+   Status lines and the delete question keep their words. */
+body.info-off .tab-intro,
+body.info-off .settings-note,
+body.info-off .widgets-empty-copy,
+body.info-off .water-info,
+body.info-off .interface-color-help:not(#confirmDeleteBody):not(#syncStatus) {
+  display: none;
+}
+/* The sync line hides through its hidden attribute, which a display rule would win over */
+#syncStatus[hidden] { display: none; }
 .wallpaper-panel label[for="fontSelect"] { display: block; margin-top: 20px; }
 #fontStatus { color: var(--tabby-text-dim); font-size: 12px; }
 
@@ -3244,6 +3290,10 @@ dialog[open]::backdrop { animation: tabby-fade-in var(--dur-fast) ease-out backw
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
 }
+/* Favorites rows hold the website only, so that one field keeps all four corners */
+.widget-editor-slot .bookmark-editor-row .input-group > .form-control:only-child {
+  border-radius: 10px;
+}
 .widget-editor-slot .bookmark-editor-row:has(.form-control:not(:placeholder-shown)) .form-control {
   background: var(--we-raised);
 }
@@ -3920,3 +3970,63 @@ dialog,
 .pomostats-labels { display: flex; gap: 5px; }
 .pomostats-label { flex: 1; text-align: center; color: var(--tabby-widget-ink-muted); font: 500 11px var(--tabby-font); }
 .pomostats-total { margin: 0; color: var(--tabby-widget-ink-strong); font: 500 11px var(--tabby-font); font-variant-numeric: tabular-nums; }
+
+/* The wallpaper button reads like the Add widget button: one light pill,
+   the icon first and the words next to it, with no dashed frame. */
+.wallpaper-panel .upload-button {
+  min-height: 46px;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: #ffffff;
+  color: #14161a;
+  font: 500 14px var(--tabby-font);
+  text-align: left;
+}
+.wallpaper-panel .upload-button:hover {
+  border-color: transparent;
+  background: #ececec;
+}
+.wallpaper-panel .upload-icon-wrap {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+}
+.wallpaper-panel .upload-icon { width: 18px; height: 18px; color: inherit; }
+
+/* The wallpaper tab keeps the same tight rhythm as the widget list:
+   16px from the pill to the next heading, 16px from a heading to its card. */
+#wallpaperList:empty { display: none; }
+#wallpapersView > .panel-section + .panel-section { margin-top: 16px; }
+#wallpapersView .water-settings { margin-top: 0; }
+
+/* Text Waves: the word box that belongs to this style */
+.water-text-field { margin: 12px 0 0; }
+.water-text-field[hidden] { display: none; }
+.water-text-field label {
+  display: block;
+  margin: 0 0 6px;
+  color: var(--tabby-text-dim, #9a9a9a);
+  font-size: 11.5px;
+}
+.water-text-field input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--tabby-line, rgba(255, 255, 255, 0.14));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tabby-button-bg) 70%, transparent);
+  color: var(--tabby-text, #f3f5fa);
+  font: 500 13px var(--tabby-font);
+}
+.water-text-field input::placeholder { color: var(--tabby-text-dim, #9a9a9a); opacity: 0.7; }
+.water-text-field input:focus-visible { outline: 2px solid var(--tabby-accent-light); outline-offset: 2px; }
+
+/* Text Waves: its own colour fields in Advanced, and no line colour */
+.water-advanced-field[hidden] { display: none; }

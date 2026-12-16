@@ -36,7 +36,7 @@ If the download link does not work yet, use the green **Code** button → **Down
 
 ## Privacy
 
-Tabby saves everything on your device. The only network request is the Weather widget, which asks [Open-Meteo](https://open-meteo.com) for a forecast. See [PRIVACY.md](PRIVACY.md).
+Tabby saves your data on your computer. Tabby sends data in only two cases: the Weather widget asks [Open-Meteo](https://open-meteo.com) for a forecast, and Tabby asks GitHub if a newer version exists. See [PRIVACY.md](PRIVACY.md).
 
 ## Contributing
 

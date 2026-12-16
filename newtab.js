@@ -150,8 +150,18 @@ const FOLDER_WIDGET_KEY = 'tabby-folder-widget-enabled';
 const WIDGET_POSITION_KEY = 'tabby-favorites-position';
 const WIDGETS_KEY = 'tabby-widgets-v1';
 const AUTOHIDE_KEY = 'tabby-autohide-controls';
+const INFO_OFF_KEY = 'tabby-info-off';
 const SITE_ICONS_KEY = 'tabby-site-icons';
 const siteIconsOn = () => localStorage.getItem(SITE_ICONS_KEY) !== 'off';
+// "Turn off info": the help texts and the tooltips step aside, the controls stay.
+const infoOffOn = () => localStorage.getItem(INFO_OFF_KEY) === 'on';
+function applyInfoOff() {
+  const off = infoOffOn();
+  document.body.classList.toggle('info-off', off);
+  // The sync line is the one status that stays when it has something to report.
+  const status = document.getElementById('syncStatus');
+  if (status) status.hidden = off && !status.dataset.extra;
+}
 function siteIconUrl(pageUrl) {
   try {
     const url = new URL(chrome.runtime.getURL('/_favicon/'));
@@ -488,6 +498,11 @@ const syncArea = () => chrome?.storage?.sync || null;
 const syncWanted = () => localStorage.getItem(SYNC_ENABLED_KEY) === 'on';
 let syncTimer = 0;
 let syncApplying = false;
+// Which choice changed last: this device or the account copy. Each local change gets a
+// time stamp, and the account copy carries the stamps of the values it holds. On load a
+// newer local value wins, so a refresh cannot undo a change made a moment before.
+const SYNC_STAMP_KEY = 'tabby-sync-stamp';
+const SYNC_SENT_KEY = 'tabby-sync-sent';
 
 // chrome.storage.sync allows 8 KB per item and about 100 KB in total. The record is one
 // item, so it is trimmed to fit before every write: the biggest, least essential pieces go
@@ -506,11 +521,24 @@ const SYNC_LABELS = {
 
 const syncByteLength = text => new TextEncoder().encode(text).length;
 
+function syncReadJson(key) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) || 'null');
+    return value && typeof value === 'object' ? value : {};
+  } catch { return {}; }
+}
+
+function syncWriteJson(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* full storage keeps what is here */ }
+}
+
 function syncSay(extra = '') {
   const status = document.getElementById('syncStatus');
   if (!status) return;
   const base = translateText(SYNC_BASE);
   status.textContent = extra ? `${base} ${extra}` : base;
+  status.dataset.extra = extra ? 'on' : '';
+  status.hidden = infoOffOn() && !extra;
 }
 
 function collectSyncable() {
@@ -539,9 +567,22 @@ async function pushSync() {
   const area = syncArea();
   if (!area || !syncWanted()) return;
   const record = collectSyncable();
+  const stamps = syncReadJson(SYNC_STAMP_KEY);
+  const now = Date.now();
+  const times = {};
+  SYNC_KEYS.forEach(key => {
+    if (!(key in record)) return;
+    if (!(Number(stamps[key]) > 0)) stamps[key] = now;
+    times[key] = stamps[key];
+  });
+  record.__at = times;
   const dropped = fitSyncRecord(record);
   try {
     await area.set({ [SYNC_KEY]: record });
+    const sent = {};
+    SYNC_KEYS.forEach(key => { if (key in record) sent[key] = record[key]; });
+    syncWriteJson(SYNC_SENT_KEY, sent);
+    syncWriteJson(SYNC_STAMP_KEY, stamps);
     const names = dropped.map(key => translateText(SYNC_LABELS[key] || key)).join(', ');
     syncSay(dropped.length
       ? translateText('Too large to sync, so kept on this computer: {items}.').replace('{items}', names)
@@ -556,16 +597,43 @@ async function pushSync() {
 // fire on every pixel of the picker.
 function syncTouch() {
   if (syncApplying || !syncWanted()) return;
+  // Stamp every key that differs from what the account copy last held.
+  const current = collectSyncable();
+  const sent = syncReadJson(SYNC_SENT_KEY);
+  const stamps = syncReadJson(SYNC_STAMP_KEY);
+  const now = Date.now();
+  let touched = false;
+  SYNC_KEYS.forEach(key => {
+    if (key in current && current[key] !== sent[key]) {
+      stamps[key] = now;
+      touched = true;
+    }
+  });
+  if (touched) syncWriteJson(SYNC_STAMP_KEY, stamps);
   clearTimeout(syncTimer);
   syncTimer = setTimeout(pushSync, 700);
 }
 
 function applySyncedSettings(settings) {
   if (!settings || typeof settings !== 'object') return;
+  const times = settings.__at && typeof settings.__at === 'object' ? settings.__at : {};
+  const stamps = syncReadJson(SYNC_STAMP_KEY);
+  const sent = syncReadJson(SYNC_SENT_KEY);
   let changed = false;
+  let localNewer = false;
   SYNC_KEYS.forEach(key => {
     const value = settings[key];
-    if (typeof value !== 'string' || value === localStorage.getItem(key)) return;
+    if (typeof value !== 'string') return;
+    const local = localStorage.getItem(key);
+    if (value === local) {
+      sent[key] = value;
+      if (Number(times[key]) > 0) stamps[key] = Number(times[key]);
+      return;
+    }
+    const accountTime = Number(times[key]) || 0;
+    const localTime = Number(stamps[key]) || 0;
+    // A choice changed here after the account copy was written stays as it is.
+    if (local !== null && localTime > accountTime) { localNewer = true; return; }
     if (key === THEMES_KEY) {
       try { sanitizeThemeStore(JSON.parse(value)); } catch { return; }
     }
@@ -574,8 +642,20 @@ function applySyncedSettings(settings) {
       try { parsed = JSON.parse(value); } catch { return; }
       if (!Array.isArray(parsed)) return;
     }
-    try { localStorage.setItem(key, value); changed = true; } catch { /* full storage keeps what is here */ }
+    try {
+      localStorage.setItem(key, value);
+      changed = true;
+      sent[key] = value;
+      if (accountTime) stamps[key] = accountTime;
+    } catch { /* full storage keeps what is here */ }
   });
+  syncWriteJson(SYNC_SENT_KEY, sent);
+  syncWriteJson(SYNC_STAMP_KEY, stamps);
+  // This device holds newer choices, so send them up instead of dropping them.
+  if (localNewer && syncWanted()) {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(pushSync, 0);
+  }
   if (!changed) return;
   syncApplying = true;
   try {
@@ -609,14 +689,20 @@ async function initSettingsSync() {
     toggle.disabled = true;
     toggle.checked = false;
     status.textContent = 'This browser does not offer sync here, so Tabby keeps everything on this computer.';
+    status.dataset.extra = 'on';
+    status.hidden = false;
     return;
   }
   toggle.checked = syncWanted();
   status.textContent = toggle.checked ? base : `${base} Off right now.`;
+  status.dataset.extra = toggle.checked ? '' : 'on';
+  status.hidden = infoOffOn() && toggle.checked;
   toggle.addEventListener('change', async () => {
     if (toggle.checked) safeSetItem(SYNC_ENABLED_KEY, 'on');
     else localStorage.removeItem(SYNC_ENABLED_KEY);
     status.textContent = toggle.checked ? base : `${base} Off right now.`;
+    status.dataset.extra = toggle.checked ? '' : 'on';
+    status.hidden = infoOffOn() && toggle.checked;
     if (!toggle.checked) {
       try { await area.remove(SYNC_KEY); } catch { /* nothing stored, or sync is offline */ }
       return;
@@ -1751,6 +1837,14 @@ function normalizeWebsite(value) {
     throw new Error('Enter a website address such as youtube.com.');
   }
   return parsed.href;
+}
+
+// Favorites have no name field. The label comes from the website itself.
+function shortcutNameFromUrl(url) {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./i, '');
+    return host || url;
+  } catch { return url; }
 }
 
 // ---- Widget types ---------------------------------------------------------
@@ -3659,7 +3753,6 @@ function refreshWidgetCard(widget) {
   const old = widgetLayer.querySelector(`[data-widget-id="${CSS.escape(widget.id)}"]`);
   renderWidgetInstance(widget);
   old?.remove();
-  scheduleOverlapPass();
   applyWidgetStacking();
 }
 
@@ -3686,10 +3779,15 @@ function renderWidgetInstance(widget) {
   const isFavorites = isFavoritesType(widget.type || 'favorites');
   const visibleShortcuts = !isFavorites ? [] : isV2 ? (widget.shortcuts || []).filter(Boolean) : emptyShortcuts(widget.shortcuts);
   if (isV2 && visibleShortcuts.length === 0) {
-    const emptyMessage = document.createElement('p');
-    emptyMessage.className = 'folder-empty-message';
-    emptyMessage.textContent = 'Add sites from the Widgets settings.';
-    grid.append(emptyMessage);
+    const addFirst = document.createElement('button');
+    addFirst.className = 'folder-add-site';
+    addFirst.type = 'button';
+    addFirst.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+    const addFirstLabel = document.createElement('span');
+    addFirstLabel.textContent = widgetText('Add a site');
+    addFirst.append(addFirstLabel);
+    addFirst.addEventListener('click', () => openWidgetInSettings(widget.id));
+    grid.append(addFirst);
   }
   visibleShortcuts.forEach((savedShortcut, index) => {
     const safeUrl = savedShortcut && typeof savedShortcut === 'object' ? safeHttpUrl(savedShortcut.url) : '';
@@ -3763,7 +3861,11 @@ function renderWidgetInstance(widget) {
   } else {
     card.append(heading, body, resizeHandle);
     if (Number.isFinite(widget.size?.width)) card.style.width = `${widget.size.width}px`;
-    if (Number.isFinite(widget.size?.height)) card.style.height = `${widget.size.height}px`;
+    // Favorites grow with their rows: a saved height is only the smallest size they take.
+    if (Number.isFinite(widget.size?.height)) {
+      if (isFavorites) card.style.minHeight = `${widget.size.height}px`;
+      else card.style.height = `${widget.size.height}px`;
+    }
   }
   applyWidgetAppearance(widget, card);
   card.addEventListener('pointerdown', event => startWidgetDrag(widget, card, event));
@@ -3832,80 +3934,27 @@ function blurAmount(widget) {
   return isSimpleType(widget.type) ? 50 : 0;
 }
 
-// Widgets are positioned by a fraction of the empty space, so a narrow window can
-// land two of them on top of each other. This pushes the later ones into free space,
-// on screen only: the saved position is untouched, so widening the window again puts
-// everything back exactly where the user left it.
-let overlapPassFrame = 0;
-
-function scheduleOverlapPass() {
-  if (overlapPassFrame) cancelAnimationFrame(overlapPassFrame);
-  overlapPassFrame = requestAnimationFrame(() => {
-    overlapPassFrame = 0;
-    resolveWidgetOverlaps();
-  });
+// A narrow window has less room, so the widgets shrink a little with it. The scale
+// starts at 1400px wide and stops at 70%, which keeps a half-screen window usable.
+function widgetScale() {
+  return Math.max(0.7, Math.min(1, window.innerWidth / 1400));
 }
 
-function resolveWidgetOverlaps() {
-  const layer = widgetLayer.getBoundingClientRect();
-  if (!layer.width || !layer.height) return;
-  const gap = 12;
-  const edge = 4;
-  const boxes = widgets
-    .filter(widget => widget.enabled)
-    .map(widget => widgetLayer.querySelector(`[data-widget-id="${CSS.escape(widget.id)}"]`))
-    .filter(card => card && card.isConnected && (card.offsetWidth || card.offsetHeight))
-    .map(card => {
-      const rect = card.getBoundingClientRect();
-      return { card, left: rect.left - layer.left, top: rect.top - layer.top, width: rect.width, height: rect.height };
-    });
-  if (boxes.length < 2) return;
-  const overlaps = (a, b) => a.left < b.left + b.width + gap && a.left + a.width + gap > b.left
-    && a.top < b.top + b.height + gap && a.top + a.height + gap > b.top;
-  const placed = [];
-  boxes.forEach(box => {
-    let left = box.left;
-    let top = box.top;
-    if (placed.some(other => overlaps(box, other))) {
-      const tries = [];
-      placed.forEach(other => {
-        tries.push({ left: other.left - box.width - gap, top: other.top });
-        tries.push({ left: other.left, top: other.top + other.height + gap });
-        tries.push({ left: other.left, top: other.top - box.height - gap });
-        tries.push({ left: other.left + other.width + gap, top: other.top });
-      });
-      tries.push({ left: left, top: layer.height - box.height - edge });
-      tries.push({ left: layer.width - box.width - edge, top: top });
-      const found = tries.find(candidate => {
-        if (candidate.left < edge || candidate.top < edge) return false;
-        if (candidate.left + box.width > layer.width - edge || candidate.top + box.height > layer.height - edge) return false;
-        return !placed.some(other => overlaps({ ...candidate, width: box.width, height: box.height }, other));
-      });
-      if (found) {
-        left = found.left;
-        top = found.top;
-      }
-    }
-    const shiftX = left - box.left;
-    const shiftY = top - box.top;
-    if (Math.abs(shiftX) > 0.5 || Math.abs(shiftY) > 0.5) {
-      const currentLeft = parseFloat(box.card.style.left) || 0;
-      const currentTop = parseFloat(box.card.style.top) || 0;
-      box.card.style.left = `${Math.round(currentLeft + shiftX)}px`;
-      box.card.style.top = `${Math.round(currentTop + shiftY)}px`;
-    }
-    placed.push({ left, top, width: box.width, height: box.height });
-  });
+function widgetTransform() {
+  const scale = widgetScale();
+  return scale < 0.999 ? `scale(${scale})` : 'none';
 }
 
 function applyWidgetPosition(widget, card) {
   if (!widget.enabled || !card.isConnected) return;
-  const rect = card.getBoundingClientRect();
-  const maxLeft = Math.max(0, window.innerWidth - rect.width);
-  const maxTop = Math.max(0, window.innerHeight - rect.height);
+  // offsetWidth ignores the scale, so the size the user sees is the layout size
+  // times the scale that is about to be set.
+  const scale = widgetScale();
+  const maxLeft = Math.max(0, window.innerWidth - card.offsetWidth * scale);
+  const maxTop = Math.max(0, window.innerHeight - card.offsetHeight * scale);
   const x = Number.isFinite(widget.position?.x) ? widget.position.x : 0.5;
   const y = Number.isFinite(widget.position?.y) ? widget.position.y : 0.5;
-  card.style.transform = 'none';
+  card.style.transform = widgetTransform();
   card.style.left = `${Math.min(maxLeft, Math.max(0, x * maxLeft))}px`;
   card.style.top = `${Math.min(maxTop, Math.max(0, y * maxTop))}px`;
 }
@@ -3919,18 +3968,34 @@ function saveWidgetGeometry(widget, card) {
   const styledTop = parseFloat(card.style.top);
   const styledWidth = parseFloat(card.style.width);
   const styledHeight = parseFloat(card.style.height);
-  const width = Number.isFinite(styledWidth) ? styledWidth : rect.width;
-  const height = Number.isFinite(styledHeight) ? styledHeight : rect.height;
+  // offsetWidth is the layout size, which the scale does not change. The rect is
+  // the size on screen, so it must not be saved as the widget's own size.
+  const width = Number.isFinite(styledWidth) ? styledWidth : card.offsetWidth;
+  const height = Number.isFinite(styledHeight) ? styledHeight : card.offsetHeight;
   const left = Number.isFinite(styledLeft) ? styledLeft : rect.left;
   const top = Number.isFinite(styledTop) ? styledTop : rect.top;
-  const maxLeft = Math.max(1, window.innerWidth - width);
-  const maxTop = Math.max(1, window.innerHeight - height);
+  // The scale shrinks the card on screen, so the free space is measured against
+  // the size the user sees, the same way applyWidgetPosition does it.
+  const scale = widgetScale();
+  const maxLeft = Math.max(1, window.innerWidth - width * scale);
+  const maxTop = Math.max(1, window.innerHeight - height * scale);
   widget.position = {
     x: Math.min(1, Math.max(0, left / maxLeft)),
     y: Math.min(1, Math.max(0, top / maxTop))
   };
   widget.size = { width, height };
   safeSetItem(WIDGETS_KEY, JSON.stringify(widgets));
+}
+
+// The empty Favorites card sends the user to this widget's editor on the Widgets tab.
+function openWidgetInSettings(widgetId) {
+  openEditorWidgetId = widgetId;
+  cancelPanelClose();
+  wallpaperPanel.hidden = false;
+  wallpaperPanel.setAttribute('aria-hidden', 'false');
+  settingsButton.setAttribute('aria-expanded', 'true');
+  document.getElementById('widgetsTab')?.click();
+  renderWidgetsPanel();
 }
 
 function renderWidgetsPanel() {
@@ -4384,16 +4449,21 @@ function renderOptionsEditor(widget, list) {
 }
 
 // Joined [ name | website ] bar for one shortcut row.
-function buildShortcutInputGroup(shortcut) {
+// The nine-slot Favorites widget has no name field: pass { name: false } and the
+// row is the website alone. The site's host name becomes the shortcut name.
+function buildShortcutInputGroup(shortcut, { name = true } = {}) {
   const group = document.createElement('div');
   group.className = 'input-group';
-  const nameInput = document.createElement('input');
-  nameInput.type = 'text';
-  nameInput.className = 'form-control';
-  nameInput.maxLength = 28;
-  nameInput.placeholder = widgetText('Name');
-  nameInput.setAttribute('aria-label', widgetText('Name'));
-  nameInput.value = shortcut?.name || '';
+  let nameInput = null;
+  if (name) {
+    nameInput = document.createElement('input');
+    nameInput.type = 'text';
+    nameInput.className = 'form-control';
+    nameInput.maxLength = 28;
+    nameInput.placeholder = widgetText('Name');
+    nameInput.setAttribute('aria-label', widgetText('Name'));
+    nameInput.value = shortcut?.name || '';
+  }
   const urlInput = document.createElement('input');
   urlInput.type = 'text';
   urlInput.className = 'form-control';
@@ -4402,7 +4472,7 @@ function buildShortcutInputGroup(shortcut) {
   urlInput.placeholder = 'youtube.com';
   urlInput.setAttribute('aria-label', widgetText('Website, e.g. youtube.com'));
   urlInput.value = shortcut?.url?.replace(/^https?:\/\//i, '') || '';
-  group.append(nameInput, urlInput);
+  group.append(...(nameInput ? [nameInput, urlInput] : [urlInput]));
   return { group, nameInput, urlInput };
 }
 
@@ -4410,32 +4480,36 @@ function wireShortcutAutoSave(widget, index, nameInput, urlInput, missingNameMes
   let timer = null;
   const flush = () => {
     if (timer !== null) { clearTimeout(timer); timer = null; }
-    if (!nameInput.isConnected) return; // the panel was re-rendered while this save was queued
-    const name = nameInput.value.trim();
+    if (!urlInput.isConnected) return; // the panel was re-rendered while this save was queued
+    const name = nameInput ? nameInput.value.trim() : '';
     const site = urlInput.value.trim();
     if (!name && !site) {
       if (widget.shortcuts[index]) { widget.shortcuts[index] = null; persistWidgets(); refreshWidgetCard(widget); }
       return;
     }
-    if (!name || !site) return;
+    if (nameInput && (!name || !site)) return;
+    if (!site) return;
     let url;
     try { url = normalizeWebsite(site); } catch { return; }
     const saved = widget.shortcuts[index];
-    if (saved?.name === name && saved?.url === url) return;
-    widget.shortcuts[index] = { name, url };
+    // No name field: keep the saved name while the address stays the same,
+    // otherwise take the site's host name.
+    const nextName = nameInput ? name : (saved?.url === url && saved?.name ? saved.name : shortcutNameFromUrl(url));
+    if (saved?.name === nextName && saved?.url === url) return;
+    widget.shortcuts[index] = { name: nextName, url };
     persistWidgets();
     refreshWidgetCard(widget);
   };
-  for (const input of [nameInput, urlInput]) {
+  for (const input of nameInput ? [nameInput, urlInput] : [urlInput]) {
     input.addEventListener('input', () => {
-      nameInput.setCustomValidity('');
+      nameInput?.setCustomValidity('');
       urlInput.setCustomValidity('');
       clearTimeout(timer);
       timer = setTimeout(flush, 400);
     });
     input.addEventListener('change', flush);
   }
-  nameInput.addEventListener('blur', () => {
+  nameInput?.addEventListener('blur', () => {
     flush();
     if (urlInput.value.trim() && !nameInput.value.trim()) {
       nameInput.setCustomValidity(missingNameMessage);
@@ -4463,7 +4537,7 @@ function renderBookmarkEditor(widget, list) {
   widget.shortcuts.forEach((shortcut, index) => {
     const row = document.createElement('div');
     row.className = 'bookmark-editor-row';
-    const { group, nameInput, urlInput } = buildShortcutInputGroup(shortcut);
+    const { group, nameInput, urlInput } = buildShortcutInputGroup(shortcut, { name: false });
     wireShortcutAutoSave(widget, index, nameInput, urlInput, widgetText('Enter a name for this bookmark.'));
     const remove = document.createElement('button');
     remove.className = 'bookmark-delete';
@@ -4596,7 +4670,6 @@ function renderWidgets() {
   widgets.forEach(renderWidgetInstance);
   applyWidgetStacking();
   renderWidgetsPanel();
-  scheduleOverlapPass();
 }
 
 function openShortcutEditor(widgetId, index) {
@@ -4606,10 +4679,15 @@ function openShortcutEditor(widgetId, index) {
   editingSlot = index;
   const existing = widget.shortcuts?.[index];
   shortcutDialogTitle.textContent = existing ? 'Edit shortcut' : 'Add shortcut';
+  // The nine-slot Favorites widget asks for the website only.
+  const withName = widget.type === 'favorites-v2';
+  shortcutName.hidden = !withName;
+  shortcutName.required = withName;
+  for (const label of shortcutName.labels || []) label.hidden = !withName;
   shortcutName.value = existing?.name || '';
   shortcutUrl.value = existing?.url || '';
   shortcutDialog.showModal();
-  shortcutName.focus();
+  (withName ? shortcutName : shortcutUrl).focus();
 }
 
 addWidgetButton.addEventListener('click', () => {
@@ -4656,19 +4734,18 @@ function startWidgetDrag(widget, card, event) {
   event.preventDefault();
   // The stylesheet centres a card with translate(-50%, -50%). Turn that off before
   // measuring, or the card jumps by half its size on the first move and the drop
-  // lands somewhere the pointer never went.
-  if (card.style.transform !== 'none') {
-    const start = card.getBoundingClientRect();
-    card.style.transform = 'none';
-    card.style.left = `${start.left}px`;
-    card.style.top = `${start.top}px`;
-  }
+  // lands somewhere the pointer never went. The scale stays: it shrinks the card
+  // from its top-left corner, so the measured left and top still match.
+  const start = card.getBoundingClientRect();
+  card.style.transform = widgetTransform();
+  card.style.left = `${start.left}px`;
+  card.style.top = `${start.top}px`;
   const rect = card.getBoundingClientRect();
   const resizing = event.target.classList.contains('widget-resize-handle');
   dragState = {
     widget, element: card, mode: resizing ? 'resize' : 'move', pointerId: event.pointerId,
     offsetX: event.clientX - rect.left, offsetY: event.clientY - rect.top,
-    startX: event.clientX, startY: event.clientY, width: rect.width, height: rect.height,
+    startX: event.clientX, startY: event.clientY, width: card.offsetWidth, height: card.offsetHeight,
     startScale: card.dataset.fav === 'true' ? favScale(widget) : 1
   };
   card.classList.add('moving');
@@ -4685,14 +4762,19 @@ function moveWidget(widget, card, event) {
   }
   if (dragState.mode === 'resize') {
     const limits = WIDGET_TYPES[widget.type] || WIDGET_TYPES.favorites;
-    card.style.width = `${Math.max(limits.minWidth, Math.min(window.innerWidth - 24, dragState.width + event.clientX - dragState.startX))}px`;
-    card.style.height = `${Math.max(limits.minHeight, Math.min(window.innerHeight - 24, dragState.height + event.clientY - dragState.startY))}px`;
+    // The pointer moves in screen pixels; the card is sized in its own pixels.
+    const scale = widgetScale();
+    card.style.width = `${Math.max(limits.minWidth, Math.min(window.innerWidth - 24, dragState.width + (event.clientX - dragState.startX) / scale))}px`;
+    const resizedHeight = `${Math.max(limits.minHeight, Math.min(window.innerHeight - 24, dragState.height + (event.clientY - dragState.startY) / scale))}px`;
+    // A Favorites card keeps its rows in view, so the drag sets its smallest height.
+    if (isFavoritesType(widget.type || 'favorites')) card.style.minHeight = resizedHeight;
+    else card.style.height = resizedHeight;
     return;
   }
   const rect = card.getBoundingClientRect();
   const left = Math.min(Math.max(0, event.clientX - dragState.offsetX), window.innerWidth - rect.width);
   const top = Math.min(Math.max(0, event.clientY - dragState.offsetY), window.innerHeight - rect.height);
-  card.style.transform = 'none';
+  card.style.transform = widgetTransform();
   card.style.left = `${left}px`;
   card.style.top = `${top}px`;
 }
@@ -4711,7 +4793,6 @@ window.addEventListener('resize', () => {
     const card = widgetLayer.querySelector(`[data-widget-id="${CSS.escape(widget.id)}"]`);
     if (card) applyWidgetPosition(widget, card);
   });
-  scheduleOverlapPass();
 });
 
 shortcutForm.addEventListener('submit', event => {
@@ -4720,7 +4801,11 @@ shortcutForm.addEventListener('submit', event => {
   if (!widget || editingSlot === null) return;
   try {
     if (!Array.isArray(widget.shortcuts)) widget.shortcuts = widget.type === 'favorites-v2' ? [] : emptyShortcuts();
-    widget.shortcuts[editingSlot] = { name: shortcutName.value.trim(), url: normalizeWebsite(shortcutUrl.value) };
+    const url = normalizeWebsite(shortcutUrl.value);
+    const previous = widget.shortcuts[editingSlot];
+    const withName = widget.type === 'favorites-v2';
+    const name = withName ? shortcutName.value.trim() : (previous?.url === url && previous?.name ? previous.name : shortcutNameFromUrl(url));
+    widget.shortcuts[editingSlot] = { name, url };
     safeSetItem(WIDGETS_KEY, JSON.stringify(widgets));
     shortcutDialog.close();
     editingSlot = null;
@@ -5214,6 +5299,15 @@ siteIconsToggle.addEventListener('change', () => {
   syncTouch();
   renderWidgets();
 });
+const infoOffToggle = document.getElementById('infoOffToggle');
+infoOffToggle.checked = infoOffOn();
+applyInfoOff();
+infoOffToggle.addEventListener('change', () => {
+  safeSetItem(INFO_OFF_KEY, infoOffToggle.checked ? 'on' : 'off');
+  applyInfoOff();
+  if (infoOffToggle.checked) hideTooltip();
+  syncTouch();
+});
 const autoHideToggle = document.getElementById('autoHideControlsToggle');
 autoHideToggle.checked = localStorage.getItem(AUTOHIDE_KEY) === 'on';
 document.body.classList.toggle('autohide-controls', autoHideToggle.checked);
@@ -5339,6 +5433,21 @@ const waterSpeed = document.getElementById('waterSpeed');
 const waterSpeedValue = document.getElementById('waterSpeedValue');
 const WATER_BG_KEY = 'tabby-water-background-color';
 const WATER_LINE_KEY = 'tabby-water-line-color';
+const WATER_TEXT_KEY = 'tabby-water-text';
+const WATER_TEXT_COLOR_KEY = 'tabby-water-text-color';
+const WATER_SQUARE_KEY = 'tabby-water-square-color';
+const WATER_CIRCLE_KEY = 'tabby-water-circle-color';
+const WATER_TRIANGLE_KEY = 'tabby-water-triangle-color';
+const waterTextInput = document.getElementById('waterText');
+const waterTextField = document.getElementById('waterTextField');
+const waterTextColorInput = document.getElementById('waterTextColor');
+const waterTextColorReset = document.getElementById('waterTextColorReset');
+const waterSquareInput = document.getElementById('waterSquareColor');
+const waterSquareReset = document.getElementById('waterSquareColorReset');
+const waterCircleInput = document.getElementById('waterCircleColor');
+const waterCircleReset = document.getElementById('waterCircleColorReset');
+const waterTriangleInput = document.getElementById('waterTriangleColor');
+const waterTriangleReset = document.getElementById('waterTriangleColorReset');
 const waterAdvanced = document.getElementById('waterAdvanced');
 const waterAdvancedButton = document.getElementById('waterAdvancedButton');
 const waterAdvancedPanel = document.getElementById('waterAdvancedPanel');
@@ -5346,7 +5455,7 @@ const waterBgInput = document.getElementById('waterBackgroundColor');
 const waterBackgroundReset = document.getElementById('waterBackgroundReset');
 const waterLineInput = document.getElementById('waterLineColor');
 const waterLineReset = document.getElementById('waterLineReset');
-const water = { on: false, frame: null, last: 0, time: 0, timeAt: 0, reveal: 0, interactive: true, speed: 0.25, style: 'flux', colors: null, colorsAt: 0, lineColor: null, light: false, batteryPaused: false, gl: null, program: null, uniforms: null, vao: null, palette: null, initTried: false, bands: false, broken: false };
+const water = { on: false, frame: null, last: 0, time: 0, timeAt: 0, reveal: 0, interactive: true, speed: 0.25, style: 'flux', text: 'Tabby', textColors: { text: null, square: null, circle: null, triangle: null }, colors: null, colorsAt: 0, lineColor: null, light: false, batteryPaused: false, gl: null, program: null, uniforms: null, vao: null, palette: null, initTried: false, bands: false, broken: false };
 
 const waterColorFields = [
   {
@@ -5362,6 +5471,34 @@ const waterColorFields = [
     key: WATER_LINE_KEY,
     themeVar: '--tabby-accent',
     apply: color => { water.lineColor = color; water.colors = null; }
+  },
+  {
+    input: waterTextColorInput,
+    reset: waterTextColorReset,
+    key: WATER_TEXT_COLOR_KEY,
+    themeVar: '--tabby-accent',
+    apply: color => { water.textColors.text = color || null; }
+  },
+  {
+    input: waterSquareInput,
+    reset: waterSquareReset,
+    key: WATER_SQUARE_KEY,
+    themeVar: '--tabby-accent',
+    apply: color => { water.textColors.square = color || null; }
+  },
+  {
+    input: waterCircleInput,
+    reset: waterCircleReset,
+    key: WATER_CIRCLE_KEY,
+    themeVar: '--tabby-accent',
+    apply: color => { water.textColors.circle = color || null; }
+  },
+  {
+    input: waterTriangleInput,
+    reset: waterTriangleReset,
+    key: WATER_TRIANGLE_KEY,
+    themeVar: '--tabby-accent',
+    apply: color => { water.textColors.triangle = color || null; }
   }
 ];
 
@@ -5754,7 +5891,8 @@ const waterSettings = document.getElementById('waterOptions')?.closest('.water-s
 function syncWaterOptions() {
   const off = !water.on;
   waterSettings?.classList.toggle('is-off', off);
-  [waterStyleSelect, waterInteractive, waterSpeed, waterAdvancedButton].forEach(control => {
+  [waterStyleSelect, waterInteractive, waterSpeed, waterAdvancedButton, waterTextInput,
+    waterTextColorInput, waterSquareInput, waterCircleInput, waterTriangleInput].forEach(control => {
     if (control) control.disabled = off;
   });
   document.querySelectorAll('#waterBackgroundColor + .color-swatch, #waterLineColor + .color-swatch').forEach(button => {
@@ -5775,7 +5913,7 @@ const appTooltip = document.getElementById('appTooltip');
 
 function showTooltip(anchor) {
   const text = anchor.dataset.tooltip;
-  if (!appTooltip || !text) return;
+  if (!appTooltip || !text || infoOffOn()) return;
   appTooltip.textContent = text;
   appTooltip.hidden = false;
   const bubble = appTooltip.getBoundingClientRect();
@@ -7620,6 +7758,476 @@ function drawPlasma(now) {
   gl.disable(gl.BLEND);
 }
 
+// ---- Text Waves -----------------------------------------------------------------
+// A grid of small shapes that flows like water, with the word you type cut out of it.
+// Moving the pointer ripples the grid: the wave travels, changes the shape of each dot
+// and lights it up, like the original Shape Waves effect.
+const TEXT_WAVES_FRAGMENT = `#version 300 es
+precision highp float;
+uniform vec2 uResolution;
+uniform float uTime;
+uniform float uCell;
+uniform float uDot;
+uniform vec3 uTextColor;
+uniform vec3 uSquare;
+uniform vec3 uCircle;
+uniform vec3 uTriangle;
+uniform vec2 uOrigin;
+uniform vec2 uGridSize;
+uniform sampler2D uMask;
+uniform sampler2D uCharges;
+uniform float uHasMask;
+uniform float uHasCharges;
+out vec4 fragColor;
+
+const float NOISE_CELLS = 32.0;
+const float FADE = 0.25;
+
+vec3 mod289v3(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+vec4 mod289v4(vec4 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+vec4 permute(vec4 x) { return mod289v4(((x * 34.0) + 10.0) * x); }
+vec4 taylorInvSqrt(vec4 r) { return 1.79284291400159 - 0.85373472095314 * r; }
+vec3 fadeCurve(vec3 t) { return t * t * t * (t * (t * 6.0 - 15.0) + 10.0); }
+
+float cnoise(vec3 P) {
+  vec3 Pi0 = floor(P);
+  vec3 Pi1 = Pi0 + vec3(1.0);
+  Pi0 = mod289v3(Pi0);
+  Pi1 = mod289v3(Pi1);
+  vec3 Pf0 = fract(P);
+  vec3 Pf1 = Pf0 - vec3(1.0);
+  vec4 ix = vec4(Pi0.x, Pi1.x, Pi0.x, Pi1.x);
+  vec4 iy = vec4(Pi0.yy, Pi1.yy);
+  vec4 iz0 = Pi0.zzzz;
+  vec4 iz1 = Pi1.zzzz;
+
+  vec4 ixy = permute(permute(ix) + iy);
+  vec4 ixy0 = permute(ixy + iz0);
+  vec4 ixy1 = permute(ixy + iz1);
+
+  vec4 gx0 = ixy0 * (1.0 / 7.0);
+  vec4 gy0 = fract(floor(gx0) * (1.0 / 7.0)) - 0.5;
+  gx0 = fract(gx0);
+  vec4 gz0 = vec4(0.5) - abs(gx0) - abs(gy0);
+  vec4 sz0 = step(gz0, vec4(0.0));
+  gx0 -= sz0 * (step(vec4(0.0), gx0) - 0.5);
+  gy0 -= sz0 * (step(vec4(0.0), gy0) - 0.5);
+
+  vec4 gx1 = ixy1 * (1.0 / 7.0);
+  vec4 gy1 = fract(floor(gx1) * (1.0 / 7.0)) - 0.5;
+  gx1 = fract(gx1);
+  vec4 gz1 = vec4(0.5) - abs(gx1) - abs(gy1);
+  vec4 sz1 = step(gz1, vec4(0.0));
+  gx1 -= sz1 * (step(vec4(0.0), gx1) - 0.5);
+  gy1 -= sz1 * (step(vec4(0.0), gy1) - 0.5);
+
+  vec3 g000 = vec3(gx0.x, gy0.x, gz0.x);
+  vec3 g100 = vec3(gx0.y, gy0.y, gz0.y);
+  vec3 g010 = vec3(gx0.z, gy0.z, gz0.z);
+  vec3 g110 = vec3(gx0.w, gy0.w, gz0.w);
+  vec3 g001 = vec3(gx1.x, gy1.x, gz1.x);
+  vec3 g101 = vec3(gx1.y, gy1.y, gz1.y);
+  vec3 g011 = vec3(gx1.z, gy1.z, gz1.z);
+  vec3 g111 = vec3(gx1.w, gy1.w, gz1.w);
+
+  vec4 norm0 = taylorInvSqrt(vec4(dot(g000, g000), dot(g010, g010), dot(g100, g100), dot(g110, g110)));
+  g000 *= norm0.x;
+  g010 *= norm0.y;
+  g100 *= norm0.z;
+  g110 *= norm0.w;
+  vec4 norm1 = taylorInvSqrt(vec4(dot(g001, g001), dot(g011, g011), dot(g101, g101), dot(g111, g111)));
+  g001 *= norm1.x;
+  g011 *= norm1.y;
+  g101 *= norm1.z;
+  g111 *= norm1.w;
+
+  float n000 = dot(g000, Pf0);
+  float n100 = dot(g100, vec3(Pf1.x, Pf0.yz));
+  float n010 = dot(g010, vec3(Pf0.x, Pf1.y, Pf0.z));
+  float n110 = dot(g110, vec3(Pf1.xy, Pf0.z));
+  float n001 = dot(g001, vec3(Pf0.xy, Pf1.z));
+  float n101 = dot(g101, vec3(Pf1.x, Pf0.y, Pf1.z));
+  float n011 = dot(g011, vec3(Pf0.x, Pf1.yz));
+  float n111 = dot(g111, Pf1);
+
+  vec3 f = fadeCurve(Pf0);
+  vec4 nz = mix(vec4(n000, n100, n010, n110), vec4(n001, n101, n011, n111), f.z);
+  vec2 ny = mix(nz.xy, nz.zw, f.y);
+  return 2.2 * mix(ny.x, ny.y, f.x);
+}
+
+float fbm(vec3 p) {
+  float total = 0.0;
+  float amplitude = 1.0;
+  float weight = 0.0;
+  float frequency = 1.0;
+  for (int i = 0; i < 2; i++) {
+    total += amplitude * cnoise(p * frequency);
+    weight += amplitude;
+    amplitude *= 0.5;
+    frequency *= 2.0;
+  }
+  return total / weight;
+}
+
+float sdTriangle(vec2 p, float r) {
+  const float k = 1.7320508;
+  p.x = abs(p.x) - r;
+  p.y = p.y + r / k;
+  if (p.x + k * p.y > 0.0) { p = vec2(p.x - k * p.y, -k * p.x - p.y) * 0.5; }
+  p.x -= clamp(p.x, -2.0 * r, 0.0);
+  return -length(p) * sign(p.y);
+}
+
+float shapeDistance(vec2 p, int shape, float c) {
+  if (shape == 0) { return max(abs(p.x), abs(p.y)) - c; }
+  if (shape == 1) { return length(p) - c; }
+  return sdTriangle(p, c * 0.9);
+}
+
+void main() {
+  vec2 px = gl_FragCoord.xy;
+  // The word is drawn in its own colour, pixel by pixel, so the letters stay sharp.
+  float letter = uHasMask > 0.5 ? texture(uMask, px / uResolution).r : 0.0;
+  if (letter > 0.5) {
+    float a = smoothstep(0.4, 0.65, letter);
+    fragColor = vec4(uTextColor * a, a);
+    return;
+  }
+  vec2 cell = floor((px - uOrigin) / uCell);
+  if (cell.x < 0.0 || cell.y < 0.0 || cell.x >= uGridSize.x || cell.y >= uGridSize.y) {
+    fragColor = vec4(0.0);
+    return;
+  }
+  vec2 center = uOrigin + (cell + 0.5) * uCell;
+  vec2 local = (px - center) / (uCell * 0.5);
+
+  vec2 uv = center / uResolution;
+  float mask = uHasMask > 0.5 ? texture(uMask, uv).r : 0.0;
+  if (mask > 0.45) { fragColor = vec4(0.0); return; }
+
+  float charge = 0.0;
+  if (uHasCharges > 0.5) { charge = clamp(texelFetch(uCharges, ivec2(cell), 0).r, 0.0, 1.0); }
+
+  vec3 p = vec3(center / (NOISE_CELLS * uCell) + vec2(12.9898, 78.233), uTime);
+  float noise = fbm(p);
+  float tone = clamp((noise * 0.5 + 0.5 - 0.54) * 2.8 + 0.5, 0.0, 1.0);
+  int band = int(min(tone, 0.999) * 3.0);
+  int stepped = (band + int(clamp(charge, 0.0, 0.999) * 3.0)) % 3;
+  int shape = 2 - stepped;
+  // The old triangle was too thin and the old square was too fat.
+  // Now the triangle is a bit larger than the circle and the square, and all shapes have a gap.
+  float size = shape == 0 ? 0.84 : uDot;
+
+  float level = 1.0;
+  vec2 q = abs(uv * 2.0 - 1.0);
+  float radius = pow(pow(q.x, 2.5) + pow(q.y, 2.5), 1.0 / 2.5) / pow(2.0, 1.0 / 2.5);
+  level = 1.0 - smoothstep(max(0.0, 1.0 - FADE * 2.2), 1.0, radius);
+
+  float aa = 2.0 / uCell;
+  float cover = smoothstep(aa, -aa, shapeDistance(local, shape, size)) * level;
+  vec3 shapeColor = stepped == 0 ? uTriangle : (stepped == 1 ? uSquare : uCircle);
+  vec3 tint = mix(shapeColor, vec3(1.0), smoothstep(0.15, 0.85, charge));
+  fragColor = vec4(tint * cover, cover);
+}`;
+
+const TEXT_CELL = 10;
+const TEXT_TIME_RATE = 0.1;
+const TEXT_SIM_STEP = 1 / 60;
+const TEXT_WAVE_SPEED = 0.42;
+const TEXT_WAVE_FRICTION = 0.94;
+const TEXT_WAVE_DECAY = 0.972;
+const TEXT_SETTLE = 0.01;
+const TEXT_SPLASH_RADIUS = 40;
+const TEXT_SPLASH_STRENGTH = 0.4;
+
+const textWaves = {
+  gl: null, program: null, uniforms: null, vao: null, failed: false,
+  mask: null, maskKey: '', maskCanvas: null, maskCtx: null,
+  chargesTex: null, cols: 0, rows: 0, cellPx: 0, originY: 0,
+  heights: new Float32Array(0), previousHeights: new Float32Array(0), charges: new Float32Array(0),
+  chargesActive: false, backlog: 0, ratio: 1,
+  time: 0, timeAt: 0, last: null, lastInside: false
+};
+
+function textWavesDispose() {
+  const gl = textWaves.gl;
+  if (gl && !gl.isContextLost()) {
+    if (textWaves.program) gl.deleteProgram(textWaves.program);
+    if (textWaves.vao) gl.deleteVertexArray(textWaves.vao);
+    if (textWaves.mask) gl.deleteTexture(textWaves.mask);
+    if (textWaves.chargesTex) gl.deleteTexture(textWaves.chargesTex);
+  }
+  textWaves.gl = null;
+  textWaves.program = null;
+  textWaves.uniforms = null;
+  textWaves.vao = null;
+  textWaves.mask = null;
+  textWaves.maskKey = '';
+  textWaves.chargesTex = null;
+  textWaves.cols = 0;
+  textWaves.rows = 0;
+  textWaves.failed = false;
+  textWaves.time = 0;
+  textWaves.timeAt = 0;
+  textWaves.chargesActive = false;
+  textWaves.backlog = 0;
+  textWaves.last = null;
+  textWaves.lastInside = false;
+}
+
+function textWavesInit() {
+  if (textWaves.gl) return true;
+  if (textWaves.failed) return false;
+  const gl = waterLayer.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'low-power' });
+  if (!gl) { textWaves.failed = true; water.bands = true; console.warn('[Tabby] Text Waves: WebGL2 is unavailable.'); return false; }
+  const built = waterBuild(gl, WATER_TRI_VERTEX, TEXT_WAVES_FRAGMENT, null);
+  if (!built) { textWaves.failed = true; console.warn('[Tabby] Text Waves: the shader failed to compile.'); return false; }
+  textWaves.gl = gl;
+  textWaves.program = built.program;
+  textWaves.uniforms = built.uniforms;
+  textWaves.vao = gl.createVertexArray();
+  const makeTexture = () => {
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return texture;
+  };
+  textWaves.mask = makeTexture();
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+  textWaves.chargesTex = makeTexture();
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, 1, 1, 0, gl.RED, gl.FLOAT, new Float32Array([0]));
+  return true;
+}
+
+// Draws the word into a small black-and-white canvas and sends it to the shader.
+// A white pixel tells the shader to leave that cell empty, so the word shows through.
+function textWavesMask(gl, width, height) {
+  const text = String(water.text || '').trim();
+  const key = `${text}|${width}x${height}`;
+  if (key === textWaves.maskKey) return;
+  textWaves.maskKey = key;
+  const canvas = textWaves.maskCanvas || (textWaves.maskCanvas = document.createElement('canvas'));
+  const ctx = textWaves.maskCtx || (textWaves.maskCtx = canvas.getContext('2d'));
+  const scale = Math.min(1, 1024 / Math.max(width, height));
+  const maskWidth = Math.max(1, Math.round(width * scale));
+  const maskHeight = Math.max(1, Math.round(height * scale));
+  canvas.width = maskWidth;
+  canvas.height = maskHeight;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, maskWidth, maskHeight);
+  if (text) {
+    const family = getComputedStyle(document.body).fontFamily || 'Arial, sans-serif';
+    let fontPx = Math.max(1, maskHeight * 0.42);
+    ctx.font = `600 ${fontPx}px ${family}`;
+    const measured = ctx.measureText(text).width;
+    const maxWidth = maskWidth * 0.86;
+    if (measured > maxWidth) {
+      fontPx = Math.max(1, (fontPx * maxWidth) / measured);
+      ctx.font = `600 ${fontPx}px ${family}`;
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fff';
+    ctx.fillText(text, maskWidth / 2, maskHeight / 2);
+  }
+  gl.bindTexture(gl.TEXTURE_2D, textWaves.mask);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+}
+
+function textWavesGrid(gl, pixelWidth, pixelHeight, ratio) {
+  textWaves.ratio = ratio;
+  const nextCols = Math.max(1, Math.round(pixelWidth / (TEXT_CELL * ratio)));
+  const cellPx = pixelWidth / nextCols;
+  const nextRows = Math.max(1, Math.floor(pixelHeight / cellPx));
+  if (nextCols === textWaves.cols && nextRows === textWaves.rows) return;
+  textWaves.cols = nextCols;
+  textWaves.rows = nextRows;
+  textWaves.cellPx = cellPx;
+  textWaves.originY = (pixelHeight - nextRows * cellPx) / 2;
+  const count = nextCols * nextRows;
+  textWaves.heights = new Float32Array(count);
+  textWaves.previousHeights = new Float32Array(count);
+  textWaves.charges = new Float32Array(count);
+  textWaves.chargesActive = false;
+  textWaves.backlog = 0;
+  gl.bindTexture(gl.TEXTURE_2D, textWaves.chargesTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, nextCols, nextRows, 0, gl.RED, gl.FLOAT, textWaves.charges);
+}
+
+// A bump in the water at one screen point. The pointer pushes one on every move.
+function textWavesSplash(x, y, strength) {
+  const { cols, rows, cellPx, originY, ratio } = textWaves;
+  if (!cols || !rows) return;
+  const px = x * ratio;
+  const py = (waterLayer.clientHeight - y) * ratio;
+  const sigma = Math.max(0.5, ((TEXT_SPLASH_RADIUS * ratio) / cellPx) * 0.5);
+  const reach = Math.ceil(sigma * 2.5);
+  const centerCol = (px - 0) / cellPx - 0.5;
+  const centerRow = (py - originY) / cellPx - 0.5;
+  const minRow = Math.max(0, Math.floor(centerRow - reach));
+  const maxRow = Math.min(rows - 1, Math.ceil(centerRow + reach));
+  const minCol = Math.max(0, Math.floor(centerCol - reach));
+  const maxCol = Math.min(cols - 1, Math.ceil(centerCol + reach));
+  const heights = textWaves.heights;
+  for (let row = minRow; row <= maxRow; row++) {
+    const dy = row - centerRow;
+    for (let col = minCol; col <= maxCol; col++) {
+      const dx = col - centerCol;
+      const bump = strength * Math.exp(-(dx * dx + dy * dy) / (2 * sigma * sigma));
+      const index = row * cols + col;
+      heights[index] = Math.min(1.2, heights[index] + bump);
+    }
+  }
+  textWaves.chargesActive = true;
+}
+
+function textWavesPointer(event) {
+  if (water.style !== 'text' || !water.on || !water.interactive || !textWaves.gl) return;
+  const rect = waterLayer.getBoundingClientRect();
+  const x = event.clientX - rect.left;
+  const y = event.clientY - rect.top;
+  const inside = x >= 0 && y >= 0 && x <= rect.width && y <= rect.height;
+  if (!inside) { textWaves.lastInside = false; return; }
+  const now = performance.now();
+  const previous = textWaves.last;
+  const had = previous && textWaves.lastInside;
+  const elapsed = had ? Math.max(8, now - previous.at) : 16;
+  const travelled = had ? Math.hypot(x - previous.x, y - previous.y) : 0;
+  const speed = (travelled / elapsed) * 1000;
+  textWavesSplash(x, y, Math.min(1, 0.22 + speed * 0.0006) * TEXT_SPLASH_STRENGTH);
+  textWaves.last = { x, y, at: now };
+  textWaves.lastInside = true;
+}
+
+// One step of the ripple simulation: a height field that spreads and fades out.
+function textWavesStep() {
+  const { cols, rows, heights, previousHeights, charges } = textWaves;
+  const lastCol = cols - 1;
+  const lastRow = rows - 1;
+  let peak = 0;
+  for (let row = 0; row < rows; row++) {
+    const up = (row === 0 ? row : row - 1) * cols;
+    const down = (row === lastRow ? row : row + 1) * cols;
+    const base = row * cols;
+    for (let col = 0; col < cols; col++) {
+      const index = base + col;
+      const left = base + (col === 0 ? col : col - 1);
+      const right = base + (col === lastCol ? col : col + 1);
+      const height = heights[index];
+      const laplacian = heights[left] + heights[right] + heights[up + col] + heights[down + col] - 4 * height;
+      const velocity = (height - previousHeights[index]) * TEXT_WAVE_FRICTION;
+      const next = (height + velocity + TEXT_WAVE_SPEED * laplacian) * TEXT_WAVE_DECAY;
+      previousHeights[index] = next;
+      const charge = Math.min(1, Math.max(0, next));
+      charges[index] = charge;
+      if (charge > peak) peak = charge;
+    }
+  }
+  const swap = textWaves.heights;
+  textWaves.heights = textWaves.previousHeights;
+  textWaves.previousHeights = swap;
+  return peak;
+}
+
+function textWavesUpdateCharges(gl, deltaSeconds) {
+  if (!textWaves.chargesActive) return;
+  textWaves.backlog = Math.min(textWaves.backlog + deltaSeconds, TEXT_SIM_STEP * 4);
+  let peak = 1;
+  while (textWaves.backlog >= TEXT_SIM_STEP) {
+    textWaves.backlog -= TEXT_SIM_STEP;
+    peak = textWavesStep();
+  }
+  if (peak < TEXT_SETTLE) {
+    textWaves.heights.fill(0);
+    textWaves.previousHeights.fill(0);
+    textWaves.charges.fill(0);
+    textWaves.chargesActive = false;
+  }
+  gl.bindTexture(gl.TEXTURE_2D, textWaves.chargesTex);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, textWaves.cols, textWaves.rows, gl.RED, gl.FLOAT, textWaves.charges);
+}
+
+function drawTextWaves(now) {
+  if (!textWavesInit()) { if (water.bands) drawWaterBands(now); return; }
+  const gl = textWaves.gl;
+  const u = textWaves.uniforms;
+  const width = Math.max(1, waterLayer.clientWidth);
+  const height = Math.max(1, waterLayer.clientHeight);
+  const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(1.6e6 / (width * height)));
+  const pixelWidth = Math.max(1, Math.round(width * ratio));
+  const pixelHeight = Math.max(1, Math.round(height * ratio));
+  if (waterLayer.width !== pixelWidth || waterLayer.height !== pixelHeight) {
+    waterLayer.width = pixelWidth;
+    waterLayer.height = pixelHeight;
+  }
+  const dt = textWaves.timeAt ? Math.min(Math.max((now - textWaves.timeAt) / 1000, 0), 0.1) : 0;
+  textWaves.timeAt = now;
+  textWaves.time += dt * TEXT_TIME_RATE * Math.max(water.speed, 0.05) * 4.0;
+
+  textWavesGrid(gl, pixelWidth, pixelHeight, ratio);
+  textWavesMask(gl, pixelWidth, pixelHeight);
+  if (water.interactive) textWavesUpdateCharges(gl, dt);
+  else if (textWaves.chargesActive) {
+    textWaves.heights.fill(0);
+    textWaves.previousHeights.fill(0);
+    textWaves.charges.fill(0);
+    textWaves.chargesActive = false;
+    gl.bindTexture(gl.TEXTURE_2D, textWaves.chargesTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, textWaves.cols, textWaves.rows, gl.RED, gl.FLOAT, textWaves.charges);
+  }
+
+  const colors = waterColors();
+  const accent = waterParse(colors[0]);
+  // A colour set in Advanced is used as it is. Without one, the shapes show a little
+  // dimmer than the theme accent, so the word stays the brightest part.
+  const pick = key => {
+    const own = water.textColors[key];
+    const value = own ? waterParse(own) : accent;
+    const dim = own ? 1 : 0.62;
+    return [value[0] * dim, value[1] * dim, value[2] * dim];
+  };
+  const textColor = water.textColors.text ? waterParse(water.textColors.text) : accent;
+  const squareColor = pick('square');
+  const circleColor = pick('circle');
+  const triangleColor = pick('triangle');
+
+  gl.viewport(0, 0, pixelWidth, pixelHeight);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.useProgram(textWaves.program);
+  gl.bindVertexArray(textWaves.vao);
+  gl.uniform2f(u.uResolution, pixelWidth, pixelHeight);
+  gl.uniform1f(u.uTime, textWaves.time);
+  gl.uniform1f(u.uCell, textWaves.cellPx);
+  gl.uniform1f(u.uDot, 0.75);
+  gl.uniform3f(u.uTextColor, textColor[0], textColor[1], textColor[2]);
+  gl.uniform3f(u.uSquare, squareColor[0], squareColor[1], squareColor[2]);
+  gl.uniform3f(u.uCircle, circleColor[0], circleColor[1], circleColor[2]);
+  gl.uniform3f(u.uTriangle, triangleColor[0], triangleColor[1], triangleColor[2]);
+  gl.uniform2f(u.uOrigin, 0, textWaves.originY);
+  gl.uniform2f(u.uGridSize, textWaves.cols, textWaves.rows);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, textWaves.mask);
+  gl.uniform1i(u.uMask, 0);
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, textWaves.chargesTex);
+  gl.uniform1i(u.uCharges, 1);
+  gl.uniform1f(u.uHasMask, String(water.text || '').trim() ? 1 : 0);
+  gl.uniform1f(u.uHasCharges, textWaves.chargesActive ? 1 : 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.disable(gl.BLEND);
+  gl.activeTexture(gl.TEXTURE0);
+}
+
 // ---- Which background runs ------------------------------------------------------
 function releaseFlux() {
   if (water.gl && !water.gl.isContextLost()) {
@@ -7636,6 +8244,7 @@ function releaseFlux() {
 }
 
 function drawWater(now) {
+  if (water.style === 'text') { drawTextWaves(now); return; }
   if (water.style === 'ether') { drawEther(now); return; }
   if (water.style === 'bends') { drawBends(now); return; }
   if (water.style === 'aurora') { drawAurora(now); return; }
@@ -7654,15 +8263,41 @@ function applyWaterStyle(style, { render = true } = {}) {
   liquidChromeDispose();
   pixelBlastDispose();
   plasmaDispose();
+  textWavesDispose();
   water.reveal = style === 'flux' ? 0 : 1;
+  syncWaterTextField();
   if (render) {
     pumpWater();
     if (water.on && !document.hidden) drawWater(performance.now());
   }
 }
 
+// The text box and the shape colours belong to the Text Waves style only.
+function syncWaterTextField() {
+  const textStyle = water.style === 'text';
+  if (waterTextField) waterTextField.hidden = !textStyle;
+  if (waterTextInput) waterTextInput.disabled = !water.on;
+  document.querySelectorAll('[data-text-wave]').forEach(field => { field.hidden = !textStyle; });
+  const lineField = document.getElementById('waterLineField');
+  if (lineField) lineField.hidden = textStyle;
+  [waterTextColorInput, waterSquareInput, waterCircleInput, waterTriangleInput].forEach(control => {
+    if (control) control.disabled = !water.on;
+  });
+}
+
 const savedStyle = localStorage.getItem(WATER_STYLE_KEY);
-water.style = ['flux', 'ether', 'bends', 'aurora', 'chrome', 'pixels', 'plasma'].includes(savedStyle) ? savedStyle : 'flux';
+water.style = ['flux', 'ether', 'bends', 'aurora', 'chrome', 'pixels', 'plasma', 'text'].includes(savedStyle) ? savedStyle : 'flux';
+const savedWaterText = localStorage.getItem(WATER_TEXT_KEY);
+if (typeof savedWaterText === 'string') water.text = savedWaterText.slice(0, 24);
+if (waterTextInput) {
+  waterTextInput.value = water.text;
+  waterTextInput.addEventListener('input', () => {
+    water.text = waterTextInput.value.slice(0, 24);
+    safeSetItem(WATER_TEXT_KEY, water.text);
+    textWaves.maskKey = '';
+    if (water.style === 'text' && water.on && !document.hidden) drawWater(performance.now());
+  });
+}
 if (waterStyleSelect) {
   waterStyleSelect.value = water.style;
   enhanceGlideSelect(waterStyleSelect, { ariaLabel: 'Water background', menuWidth: 200 });
@@ -7673,7 +8308,9 @@ if (waterStyleSelect) {
     haptic('soft');
   });
 }
+syncWaterTextField();
 if (water.style !== 'flux') { water.reveal = 1; drawWater(performance.now()); pumpWater(); }
+window.addEventListener('pointermove', textWavesPointer, { passive: true });
 
 // ---- Privacy lock --------------------------------------------------------------
 // One tap and every widget body blurs, so nothing private is readable at a glance.

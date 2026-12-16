@@ -1,10 +1,10 @@
 # Third-party notices
 
-Tabby includes or adapts work from the projects below.
+Tabby uses or adapts work from the projects below.
 
 ## REICON - reicon.dev
 
-Some interface icons in this extension come from REICON and are used under the MIT License. The Tabby app icon and the move icon were created for this project.
+Some icons in Tabby come from REICON. Tabby uses them under the MIT License. The Tabby app icon and the move icon were made for this project.
 
 ```
 MIT License
@@ -31,8 +31,8 @@ SOFTWARE.
 
 ## Board UI - boardui.com
 
-The colour picker and the segmented control follow component designs published by Board UI. They are reimplemented here in plain HTML, CSS and JavaScript for a Chrome extension; no Board UI package code is bundled.
+The color picker and the tab control follow designs from Board UI. Tabby writes its own code for them in plain HTML, CSS and JavaScript. No Board UI code is in Tabby.
 
 ## React Bits - reactbits.dev
 
-The four water backgrounds (Flux Lines, Liquid Ether, Color Bends, Soft Aura) are ports of React Bits components. The originals are React and three.js; they were rewritten as plain WebGL2 shaders for this extension, so no React or three.js code is bundled.
+Four water backgrounds (Flux Lines, Liquid Ether, Color Bends, Soft Aura) are ports of React Bits components. The originals use React and three.js. Tabby rewrote them as plain WebGL2 shaders, so no React or three.js code is in Tabby.

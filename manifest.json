@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Tabby \u2014 New Tab Backgrounds",
-  "version": "1.5.3",
+  "version": "1.6.0",
   "description": "Make every new tab yours with a photo or video background.",
   "icons": {
     "16": "icons/icon16.png",

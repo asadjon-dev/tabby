@@ -2773,6 +2773,7 @@ dialog[open]::backdrop { animation: tabby-fade-in var(--dur-fast) ease-out backw
   appearance: none;
   width: 14px;
   height: 14px;
+  margin-top: -5px;
   border: 2px solid var(--tabby-ui-background);
   border-radius: 50%;
   background: var(--tabby-accent-light);
@@ -3578,6 +3579,7 @@ dialog,
   appearance: none;
   width: 14px;
   height: 14px;
+  margin-top: -5px;
   border: 2px solid var(--tabby-window-bg);
   border-radius: 50%;
   background: var(--tabby-accent);
@@ -4008,6 +4010,7 @@ dialog,
 
 /* Text Waves: the word box that belongs to this style */
 .water-text-field { margin: 12px 0 0; }
+.water-text-size[hidden] { display: none; }
 .water-text-field[hidden] { display: none; }
 .water-text-field label {
   display: block;

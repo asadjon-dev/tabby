@@ -163,6 +163,7 @@ function applyInfoOff() {
   if (status) status.hidden = off && !status.dataset.extra;
 }
 function siteIconUrl(pageUrl) {
+  if (typeof window.tabbyWebIcon === 'function') return window.tabbyWebIcon(pageUrl);
   try {
     const url = new URL(chrome.runtime.getURL('/_favicon/'));
     url.searchParams.set('pageUrl', pageUrl);
@@ -668,6 +669,8 @@ function applySyncedSettings(settings) {
     syncWindowTokens();
     widgets = loadWidgets();
     renderWidgets();
+    renderWidgetsPanel();
+    refreshStoragePanel();
     const siteIcons = document.getElementById('siteIconsToggle');
     if (siteIcons) siteIcons.checked = siteIconsOn();
     const autoHide = document.getElementById('autoHideControlsToggle');
@@ -1710,6 +1713,7 @@ async function syncFontSettings() {
     customOption.disabled = true;
     customOption.textContent = 'Uploaded font';
     safeSetItem(FONT_MODE_KEY, 'system');
+    syncTouch();
   }
   if (mode === 'custom' && stored?.blob) {
     try {
@@ -1746,6 +1750,7 @@ async function initFontSettings() {
       try {
         await loadUploadedFont(await getStoredFont());
         safeSetItem(FONT_MODE_KEY, 'custom');
+        syncTouch();
         status.textContent = 'Using your uploaded font.';
       } catch {
         status.textContent = 'That font could not be loaded. Upload a different file.';
@@ -1754,6 +1759,7 @@ async function initFontSettings() {
     }
     applyFont(fontChoices[normalizeFontKey(select.value)] || fontChoices.system);
     safeSetItem(FONT_MODE_KEY, select.value);
+    syncTouch();
     status.textContent = 'Choose a font for Tabby';
   });
   uploadButton.addEventListener('click', () => input.click());
@@ -1775,6 +1781,7 @@ async function initFontSettings() {
       select.value = 'custom';
       select.glideSelectRefresh?.();
       safeSetItem(FONT_MODE_KEY, 'custom');
+      syncTouch();
       status.textContent = `Using ${file.name}.`;
       notify({ type: 'success', title: 'Font applied', message: `Using ${file.name}.`, duration: 3000 });
     } catch (error) {
@@ -1908,6 +1915,7 @@ function searchEngineKey(widget) { return searchOptions(widget).engine; }
 
 function persistWidgets() {
   safeSetItem(WIDGETS_KEY, JSON.stringify(widgets));
+  syncTouch();
 }
 
 // ---- Motion, haptics and the celebration ---------------------------------------
@@ -3984,7 +3992,7 @@ function saveWidgetGeometry(widget, card) {
     y: Math.min(1, Math.max(0, top / maxTop))
   };
   widget.size = { width, height };
-  safeSetItem(WIDGETS_KEY, JSON.stringify(widgets));
+  persistWidgets();
 }
 
 // The empty Favorites card sends the user to this widget's editor on the Widgets tab.
@@ -4094,7 +4102,8 @@ function renderWidgetsPanel() {
           card.setAttribute('aria-label', `${nextName} widget`);
           card.querySelector('h2').textContent = nextName;
         }
-        safeSetItem(WIDGETS_KEY, JSON.stringify(widgets));
+        persistWidgets();
+        refreshStoragePanel();
       });
       rename.addEventListener('blur', () => {
         rename.value = widget.name;
@@ -4126,7 +4135,7 @@ function renderWidgetsPanel() {
         opacityValue.value = `${opacity.value}%`;
         const card = widgetLayer.querySelector(`[data-widget-id="${CSS.escape(widget.id)}"]`);
         if (card) applyWidgetAppearance(widget, card);
-        safeSetItem(WIDGETS_KEY, JSON.stringify(widgets));
+        persistWidgets();
       });
       const colorLabel = document.createElement('label');
       colorLabel.className = 'widget-appearance-label';
@@ -4142,7 +4151,7 @@ function renderWidgetsPanel() {
         widget.appearance = { ...widget.appearance, backgroundColor: color.value };
         const card = widgetLayer.querySelector(`[data-widget-id="${CSS.escape(widget.id)}"]`);
         if (card) applyWidgetAppearance(widget, card);
-        safeSetItem(WIDGETS_KEY, JSON.stringify(widgets));
+        persistWidgets();
       });
       colorRow.append(colorLabel, color);
       const textLabel = document.createElement('label');
@@ -4165,7 +4174,7 @@ function renderWidgetsPanel() {
       const applyText = () => {
         const card = widgetLayer.querySelector(`[data-widget-id="${CSS.escape(widget.id)}"]`);
         if (card) applyWidgetAppearance(widget, card);
-        safeSetItem(WIDGETS_KEY, JSON.stringify(widgets));
+        persistWidgets();
         resetText.hidden = !hasText();
       };
       textColor.addEventListener('input', () => {
@@ -4182,7 +4191,7 @@ function renderWidgetsPanel() {
         widget.appearance = { ...widget.appearance, outline: !on };
         const card = widgetLayer.querySelector(`[data-widget-id="${CSS.escape(widget.id)}"]`);
         if (card) applyWidgetAppearance(widget, card);
-        safeSetItem(WIDGETS_KEY, JSON.stringify(widgets));
+        persistWidgets();
       });
       const blurLabel = document.createElement('label');
       blurLabel.className = 'widget-appearance-label';
@@ -4203,7 +4212,7 @@ function renderWidgetsPanel() {
         blurValue.value = `${blur.value}%`;
         const card = widgetLayer.querySelector(`[data-widget-id="${CSS.escape(widget.id)}"]`);
         if (card) applyWidgetAppearance(widget, card);
-        safeSetItem(WIDGETS_KEY, JSON.stringify(widgets));
+        persistWidgets();
       });
       appearance.append(appearanceTitle, opacityLabel, opacity, blurLabel, blur, colorRow, textRow, resetText, outlineRow);
       enhanceColorInput(color);
@@ -4212,8 +4221,9 @@ function renderWidgetsPanel() {
         appearance.append(switchRow('Scale together', 'On: resizing scales everything as one. Off: change width and height freely.', scaleTogether(widget), on => {
           widget.options = { ...widget.options, scaleTogether: on };
           delete widget.scale;
-          safeSetItem(WIDGETS_KEY, JSON.stringify(widgets));
+          persistWidgets();
           refreshWidgetCard(widget);
+          refreshStoragePanel();
         }));
       }
       const editorHeader = document.createElement('div');
@@ -4578,8 +4588,8 @@ function renderExpandableBookmarkEditor(widget, list) {
   addSite.querySelector('span').textContent = widgetText('Add site');
   addSite.addEventListener('click', () => {
     widget.shortcuts.push(null);
-    safeSetItem(WIDGETS_KEY, JSON.stringify(widgets));
-    renderWidgetsPanel();
+    persistWidgets();
+    renderWidgets();
     widgetList.querySelector('.bookmark-editor-row-v2:last-of-type input')?.focus();
   });
   list.append(addSite);
@@ -4592,10 +4602,11 @@ function moveWidgetTo(id, newIndex) {
   if (from < 0 || from === to) return false;
   const [item] = widgets.splice(from, 1);
   widgets.splice(to, 0, item);
-  safeSetItem(WIDGETS_KEY, JSON.stringify(widgets));
+  persistWidgets();
   haptic('soft');
   applyWidgetStacking();
   renderWidgetsPanel();
+  refreshStoragePanel();
   return true;
 }
 
@@ -4714,9 +4725,8 @@ createWidgetForm.addEventListener('submit', event => {
     appearance: { backgroundColor: type === 'timer-v3' ? '#050505' : themeSurfaceColor(), opacity: 30, blur: 30 }
   });
   openEditorWidgetId = null;
-  safeSetItem(WIDGETS_KEY, JSON.stringify(widgets));
+  saveWidgets();
   createWidgetDialog.close();
-  renderWidgets();
 });
 widgetNameInput.addEventListener('input', () => widgetNameInput.setCustomValidity(''));
 
@@ -4806,11 +4816,12 @@ shortcutForm.addEventListener('submit', event => {
     const withName = widget.type === 'favorites-v2';
     const name = withName ? shortcutName.value.trim() : (previous?.url === url && previous?.name ? previous.name : shortcutNameFromUrl(url));
     widget.shortcuts[editingSlot] = { name, url };
-    safeSetItem(WIDGETS_KEY, JSON.stringify(widgets));
+    persistWidgets();
     shortcutDialog.close();
     editingSlot = null;
     editingWidgetId = null;
     renderWidgets();
+    refreshStoragePanel();
   } catch {
     shortcutUrl.setCustomValidity('Enter a valid website address, such as youtube.com.');
     shortcutUrl.reportValidity();
@@ -5435,11 +5446,14 @@ const WATER_BG_KEY = 'tabby-water-background-color';
 const WATER_LINE_KEY = 'tabby-water-line-color';
 const WATER_TEXT_KEY = 'tabby-water-text';
 const WATER_TEXT_COLOR_KEY = 'tabby-water-text-color';
+const WATER_TEXT_SIZE_KEY = 'tabby-water-text-size';
 const WATER_SQUARE_KEY = 'tabby-water-square-color';
 const WATER_CIRCLE_KEY = 'tabby-water-circle-color';
 const WATER_TRIANGLE_KEY = 'tabby-water-triangle-color';
 const waterTextInput = document.getElementById('waterText');
 const waterTextField = document.getElementById('waterTextField');
+const waterTextSizeInput = document.getElementById('waterTextSize');
+const waterTextSizeValue = document.getElementById('waterTextSizeValue');
 const waterTextColorInput = document.getElementById('waterTextColor');
 const waterTextColorReset = document.getElementById('waterTextColorReset');
 const waterSquareInput = document.getElementById('waterSquareColor');
@@ -5455,7 +5469,7 @@ const waterBgInput = document.getElementById('waterBackgroundColor');
 const waterBackgroundReset = document.getElementById('waterBackgroundReset');
 const waterLineInput = document.getElementById('waterLineColor');
 const waterLineReset = document.getElementById('waterLineReset');
-const water = { on: false, frame: null, last: 0, time: 0, timeAt: 0, reveal: 0, interactive: true, speed: 0.25, style: 'flux', text: 'Tabby', textColors: { text: null, square: null, circle: null, triangle: null }, colors: null, colorsAt: 0, lineColor: null, light: false, batteryPaused: false, gl: null, program: null, uniforms: null, vao: null, palette: null, initTried: false, bands: false, broken: false };
+const water = { on: false, frame: null, last: 0, time: 0, timeAt: 0, reveal: 0, interactive: true, speed: 0.25, style: 'flux', text: 'Tabby', textSize: 0.42, textColors: { text: null, square: null, circle: null, triangle: null }, colors: null, colorsAt: 0, lineColor: null, light: false, batteryPaused: false, gl: null, program: null, uniforms: null, vao: null, palette: null, initTried: false, bands: false, broken: false };
 
 const waterColorFields = [
   {
@@ -5891,7 +5905,7 @@ const waterSettings = document.getElementById('waterOptions')?.closest('.water-s
 function syncWaterOptions() {
   const off = !water.on;
   waterSettings?.classList.toggle('is-off', off);
-  [waterStyleSelect, waterInteractive, waterSpeed, waterAdvancedButton, waterTextInput,
+  [waterStyleSelect, waterInteractive, waterSpeed, waterAdvancedButton, waterTextInput, waterTextSizeInput,
     waterTextColorInput, waterSquareInput, waterCircleInput, waterTriangleInput].forEach(control => {
     if (control) control.disabled = off;
   });
@@ -5965,6 +5979,23 @@ if (waterSpeed) {
     water.speed = Math.min(1.5, Math.max(0.05, Number(waterSpeed.value) || 0.25));
     if (waterSpeedValue) waterSpeedValue.textContent = water.speed.toFixed(2);
     safeSetItem(WATER_SPEED_KEY, String(water.speed));
+  });
+}
+const savedTextSize = Number(localStorage.getItem(WATER_TEXT_SIZE_KEY));
+if (Number.isFinite(savedTextSize) && savedTextSize >= 15 && savedTextSize <= 80) water.textSize = savedTextSize / 100;
+if (waterTextSizeInput) {
+  const syncTextSize = () => {
+    if (waterTextSizeValue) waterTextSizeValue.textContent = waterTextSizeInput.value;
+  };
+  waterTextSizeInput.value = String(Math.round(water.textSize * 100));
+  syncTextSize();
+  waterTextSizeInput.addEventListener('input', () => {
+    const size = Math.min(80, Math.max(15, Number(waterTextSizeInput.value) || 42));
+    water.textSize = size / 100;
+    syncTextSize();
+    safeSetItem(WATER_TEXT_SIZE_KEY, String(size));
+    textWaves.maskKey = '';
+    if (water.style === 'text' && water.on && !document.hidden) drawWater(performance.now());
   });
 }
 
@@ -8007,7 +8038,7 @@ function textWavesInit() {
 // A white pixel tells the shader to leave that cell empty, so the word shows through.
 function textWavesMask(gl, width, height) {
   const text = String(water.text || '').trim();
-  const key = `${text}|${width}x${height}`;
+  const key = `${text}|${water.textSize}|${width}x${height}`;
   if (key === textWaves.maskKey) return;
   textWaves.maskKey = key;
   const canvas = textWaves.maskCanvas || (textWaves.maskCanvas = document.createElement('canvas'));
@@ -8021,7 +8052,7 @@ function textWavesMask(gl, width, height) {
   ctx.fillRect(0, 0, maskWidth, maskHeight);
   if (text) {
     const family = getComputedStyle(document.body).fontFamily || 'Arial, sans-serif';
-    let fontPx = Math.max(1, maskHeight * 0.42);
+    let fontPx = Math.max(1, maskHeight * water.textSize);
     ctx.font = `600 ${fontPx}px ${family}`;
     const measured = ctx.measureText(text).width;
     const maxWidth = maskWidth * 0.86;
@@ -8427,6 +8458,7 @@ async function refreshStoragePanel() {
       try {
         await clearStoredFont();
         safeSetItem(FONT_MODE_KEY, 'system');
+        syncTouch();
         applyFont(fontChoices.system);
         await syncFontSettings();
         await refreshStoragePanel();
@@ -8703,6 +8735,8 @@ async function applyBackup(data, media = {}) {
       ? 'Your browser storage is full, so nothing was restored. Free up some space and try again.'
       : 'Tabby could not save the restored settings, so nothing was changed.');
   }
+  // Stamp restored choices so a reload cannot let an older account copy undo them.
+  syncTouch();
   return { widgets: restored ? restored.length : null, settings: Boolean(settings), font: Boolean(font), wallpaper: Boolean(wallpaper) };
 }
 
@@ -8932,6 +8966,7 @@ window.addEventListener('storage', event => {
     if (!moveMode && !isEditingNotes) {
       widgets = loadWidgets();
       renderWidgets();
+      refreshStoragePanel();
       if (!wallpaperPanel.hidden && widgetsTabButton.classList.contains('active')) {
         renderWidgetsPanel();
       }

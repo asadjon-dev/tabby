@@ -66,6 +66,11 @@
                 <label for="waterText">Word or text</label>
                 <input id="waterText" type="text" maxlength="24" autocomplete="off" spellcheck="false" placeholder="Text">
               </div>
+              <div class="water-speed water-text-size" id="waterTextSizeField" data-text-wave hidden>
+                <label for="waterTextSize">Text size</label>
+                <input id="waterTextSize" type="range" min="15" max="80" step="1" value="42">
+                <span class="water-speed-value" id="waterTextSizeValue">42</span>
+              </div>
               <div class="water-toggle-row">
                 <label class="water-toggle water-radio" for="waterInteractive"><input id="waterInteractive" type="checkbox" checked> <span>Interactive</span></label>
                 <span class="water-info" role="img" tabindex="0" aria-label="The cursor pulls the lines towards it, and a click stirs them into a swirl." data-tooltip="The cursor pulls the lines towards it,&#10;and a click stirs them into a swirl."><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6"></circle><path d="M12 10.5V16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path><circle cx="12" cy="7.6" r="1" fill="currentColor"></circle></svg></span>
@@ -377,6 +382,7 @@
   <input id="fileInput" type="file" accept="image/*,video/*" hidden>
     </main>
     <div class="app-tooltip" id="appTooltip" role="tooltip" hidden></div>
+    <script src="web-shim.js"></script>
     <script src="i18n.js"></script>
     <script src="newtab.js"></script>
   </body>

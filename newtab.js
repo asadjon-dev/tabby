@@ -58,7 +58,8 @@ function enhanceSegmented(group) {
   // The panel is built while hidden, so re-measure whenever it is shown,
   // scrolled or resized - not just when the selection changes.
   const repaint = () => paintSegmented(group);
-  const scheduleRepaint = () => requestAnimationFrame(repaint);
+  // Hidden panels (closed settings, other tabs) do not need to re-measure on scroll or resize.
+  const scheduleRepaint = () => { if (group.offsetParent) requestAnimationFrame(repaint); };
   window.addEventListener('resize', scheduleRepaint);
   window.addEventListener('scroll', scheduleRepaint, true);
   document.addEventListener('transitionend', scheduleRepaint, true);
@@ -835,7 +836,14 @@ function applyFont(fontStack) {
   document.documentElement.style.setProperty('--tabby-font', fontStack);
 }
 
+// Cached accent colours for the water shaders. Reading CSS variables every frame
+// forces a style recalculation, so the result is reused for a short time.
+var waterColorsCache = null;
+var waterColorsCacheAt = 0;
+function invalidateWaterColors() { waterColorsCache = null; }
+
 function applyInterfaceColor(color) {
+  invalidateWaterColors();
   const root = document.documentElement.style;
   root.setProperty('--tabby-accent', color);
   root.setProperty('--tabby-widget-accent', color);
@@ -5484,7 +5492,7 @@ const waterColorFields = [
     reset: waterLineReset,
     key: WATER_LINE_KEY,
     themeVar: '--tabby-accent',
-    apply: color => { water.lineColor = color; water.colors = null; }
+    apply: color => { water.lineColor = color; water.colors = null; invalidateWaterColors(); }
   },
   {
     input: waterTextColorInput,
@@ -5668,9 +5676,13 @@ function waterLightTheme() {
 
 const waterColors = () => {
   if (water.lineColor) return [water.lineColor, water.lineColor, water.lineColor];
+  const now = performance.now();
+  if (waterColorsCache && now - waterColorsCacheAt < 250) return waterColorsCache;
   const styles = getComputedStyle(document.documentElement);
   const read = (name, fallback) => styles.getPropertyValue(name).trim() || fallback;
-  return [read('--tabby-accent', '#ffffff'), read('--tabby-accent-light', '#f2f2f2'), read('--tabby-accent', '#ffffff')];
+  waterColorsCache = [read('--tabby-accent', '#ffffff'), read('--tabby-accent-light', '#f2f2f2'), read('--tabby-accent', '#ffffff')];
+  waterColorsCacheAt = now;
+  return waterColorsCache;
 };
 
 const waterParseCache = new Map();
@@ -5795,6 +5807,14 @@ function drawWaterBands(now) {
   ctx.globalAlpha = 1;
 }
 
+// The canvas fills the window, so its box only changes on resize. Caching it keeps
+// pointer moves from forcing a layout read on every event.
+let waterLayerRectCache = null;
+function waterLayerRect() {
+  if (!waterLayerRectCache) waterLayerRectCache = waterLayer.getBoundingClientRect();
+  return waterLayerRectCache;
+}
+
 const waterPointer = { x: 0, y: 0, cx: window.innerWidth / 2, cy: window.innerHeight / 2, inside: false, radius: 0.35 };
 const waterMagnet = { x: 0, y: 0, active: 0 };
 const waterSwirl = { x: 0, y: 0, age: 99 };
@@ -5810,7 +5830,7 @@ function drawFlux(now) {
   if (!width || !height) return;
   // The shader is per-pixel work, so cap the buffer at about 2.6 million pixels:
   // full detail on a laptop screen, cheaper on a 4K monitor.
-  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(2.6e6 / (width * height)));
   const pixelWidth = Math.round(width * ratio);
   const pixelHeight = Math.round(height * ratio);
   if (waterLayer.width !== pixelWidth || waterLayer.height !== pixelHeight) {
@@ -5892,6 +5912,12 @@ function pumpWater() {
 function tickWater(now) {
   water.frame = null;
   if (!water.on || document.hidden || water.batteryPaused) return;
+  // Cap the paint rate at about 72 fps, so 120/144 Hz screens do not do extra work.
+  if (water.tickAt && now - water.tickAt < 13.5) {
+    water.frame = requestAnimationFrame(tickWater);
+    return;
+  }
+  water.tickAt = now;
   water.last = now;
   drawWater(now);
   water.frame = requestAnimationFrame(tickWater);
@@ -6051,7 +6077,7 @@ if (waterInteractive) {
 document.addEventListener('visibilitychange', pumpWater);
 window.addEventListener('pointermove', event => {
   if (!water.on || !water.interactive || document.hidden) return;
-  const rect = waterLayer.getBoundingClientRect();
+  const rect = waterLayerRect();
   const x = event.clientX - rect.left;
   const y = event.clientY - rect.top;
   waterPointer.inside = x >= 0 && y >= 0 && x <= rect.width && y <= rect.height;
@@ -6078,7 +6104,7 @@ waterLayer.addEventListener('webglcontextlost', event => {
   water.gl = null;
   water.uniforms = null;
 });
-window.addEventListener('resize', () => { water.last = 0; });
+window.addEventListener('resize', () => { water.last = 0; waterLayerRectCache = null; });
 if (typeof navigator.getBattery === 'function') {
   navigator.getBattery().then(battery => {
     const sync = () => {
@@ -8120,7 +8146,7 @@ function textWavesSplash(x, y, strength) {
 
 function textWavesPointer(event) {
   if (water.style !== 'text' || !water.on || !water.interactive || !textWaves.gl) return;
-  const rect = waterLayer.getBoundingClientRect();
+  const rect = waterLayerRect();
   const x = event.clientX - rect.left;
   const y = event.clientY - rect.top;
   const inside = x >= 0 && y >= 0 && x <= rect.width && y <= rect.height;
@@ -8358,8 +8384,7 @@ privacyButton.addEventListener('click', () => {
   setPrivacyLocked(!document.body.classList.contains('privacy-locked'));
 });
 
-setInterval(tickClocks, 1000);
-setInterval(tickTimers, 1000);
+setInterval(() => { if (!document.hidden) { tickClocks(); tickTimers(); } }, 1000);
 setInterval(() => { if (!document.hidden) refreshWeathers(); }, WEATHER_MAX_AGE);
 window.addEventListener('online', refreshWeathers);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { tickClocks(); tickTimers(); refreshWeathers(); } });

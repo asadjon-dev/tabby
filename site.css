@@ -733,7 +733,7 @@ main > section + section { border-top: 1px solid var(--line); }
 .oss-section { padding-top: 40px; padding-bottom: 48px; }
 .oss-panel {
   position: relative;
-  overflow: hidden;
+  overflow: visible;
   padding: 28px 32px 26px;
   border-radius: 12px;
   border: 1px solid var(--line);

@@ -163,14 +163,25 @@ function applyInfoOff() {
   const status = document.getElementById('syncStatus');
   if (status) status.hidden = off && !status.dataset.extra;
 }
+const extApi = () => (typeof browser !== 'undefined' && browser?.runtime ? browser : (typeof chrome !== 'undefined' ? chrome : null));
+const WEB_ICON_FALLBACK = pageUrl => {
+  try {
+    const host = new URL(pageUrl).hostname;
+    return host ? `https://icons.duckduckgo.com/ip3/${encodeURIComponent(host)}.ico` : '';
+  } catch { return ''; }
+};
 function siteIconUrl(pageUrl) {
   if (typeof window.tabbyWebIcon === 'function') return window.tabbyWebIcon(pageUrl);
+  // Chrome's _favicon/ endpoint needs the "favicon" permission and does not exist in Firefox.
+  let hasFaviconPermission = false;
+  try { hasFaviconPermission = (extApi()?.runtime?.getManifest?.().permissions || []).includes('favicon'); } catch {}
+  if (!hasFaviconPermission) return WEB_ICON_FALLBACK(pageUrl);
   try {
-    const url = new URL(chrome.runtime.getURL('/_favicon/'));
+    const url = new URL(extApi().runtime.getURL('/_favicon/'));
     url.searchParams.set('pageUrl', pageUrl);
     url.searchParams.set('size', '32');
     return url.href;
-  } catch { return ''; }
+  } catch { return WEB_ICON_FALLBACK(pageUrl); }
 }
 const VOLUME_KEY = 'tabby-wallpaper-volume';
 
@@ -215,7 +226,8 @@ function revealNotice(card, textEl, after) {
 }
 
 function openTab(url) {
-  if (chrome?.tabs?.create) chrome.tabs.create({ url });
+  const api = extApi();
+  if (api?.tabs?.create) api.tabs.create({ url });
   else window.open(url, '_blank', 'noopener');
 }
 
@@ -341,7 +353,7 @@ async function latestPublishedVersion() {
 
 async function checkForUpdate() {
   if (!UPDATE_REPO) return;
-  const current = chrome?.runtime?.getManifest?.().version || '0.0.0';
+  const current = extApi()?.runtime?.getManifest?.().version || '0.0.0';
   let cached = null;
   try { cached = JSON.parse(localStorage.getItem(UPDATE_CHECK_KEY) || 'null'); } catch { cached = null; }
   if (cached?.latest && Date.now() - (cached.at || 0) < UPDATE_INTERVAL) {
@@ -367,7 +379,7 @@ const SUPPORT_MUTED_KEY = 'tabby-support-muted';
 const SUPPORT_FALLBACK_HOURS = 8;
 
 async function supportToastShown() {
-  const area = chrome?.storage?.session;
+  const area = extApi()?.storage?.session;
   if (area) {
     try {
       const data = await area.get(SUPPORT_SEEN_KEY);
@@ -379,7 +391,7 @@ async function supportToastShown() {
 }
 
 async function markSupportToast() {
-  const area = chrome?.storage?.session;
+  const area = extApi()?.storage?.session;
   if (area) {
     try {
       await area.set({ [SUPPORT_SEEN_KEY]: true });
@@ -496,7 +508,7 @@ const SYNC_KEY = 'tabby-settings';
 const SYNC_ENABLED_KEY = 'tabby-sync-enabled';
 // Literal key for the theme store: its constant is declared further down the file.
 const SYNC_KEYS = [INTERFACE_COLOR_KEY, UI_BACKGROUND_KEY, BUTTON_BACKGROUND_KEY, 'tabby-themes-v1', FONT_MODE_KEY, 'tabby-language', WIDGETS_KEY, SITE_ICONS_KEY, AUTOHIDE_KEY];
-const syncArea = () => chrome?.storage?.sync || null;
+const syncArea = () => extApi()?.storage?.sync || null;
 const syncWanted = () => localStorage.getItem(SYNC_ENABLED_KEY) === 'on';
 let syncTimer = 0;
 let syncApplying = false;
@@ -722,7 +734,7 @@ async function initSettingsSync() {
     const data = await area.get(SYNC_KEY);
     applySyncedSettings(data?.[SYNC_KEY]);
   } catch (error) { console.warn('[Tabby] Could not read the synced settings:', error); }
-  chrome?.storage?.onChanged?.addListener((changes, areaName) => {
+  extApi()?.storage?.onChanged?.addListener((changes, areaName) => {
     if (areaName !== 'sync' || !syncWanted()) return;
     if (changes[SYNC_KEY]) applySyncedSettings(changes[SYNC_KEY].newValue);
     if (changes[SYNC_ENABLED_KEY]) {
@@ -5343,7 +5355,7 @@ supportNoteToggle.addEventListener('change', async () => {
   if (supportMuted()) return;
   // Turning it back on also forgets that this browser session already showed the
   // note, so the next new tab brings it back.
-  const area = chrome?.storage?.session;
+  const area = extApi()?.storage?.session;
   if (area) {
     try { await area.remove(SUPPORT_SEEN_KEY); return; } catch { /* fall through to localStorage */ }
   }
@@ -8979,7 +8991,7 @@ confirmDeleteDialog.addEventListener('close', () => {
 (function showVersion() {
   const label = document.querySelector('.panel-subtitle .version');
   try {
-    const version = chrome.runtime.getManifest().version;
+    const version = extApi()?.runtime?.getManifest?.().version;
     if (label && version) label.textContent = `v${version}`;
   } catch {}
 })();

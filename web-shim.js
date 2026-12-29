@@ -1,7 +1,7 @@
 // Lets newtab.html run as a normal web page (the live demo).
 // Inside the extension chrome.runtime exists, so this file does nothing there.
 (function () {
-  const inExtension = Boolean(window.chrome && window.chrome.runtime && window.chrome.runtime.getManifest);
+  const inExtension = Boolean((window.browser && window.browser.runtime && window.browser.runtime.getManifest) || (window.chrome && window.chrome.runtime && window.chrome.runtime.getManifest));
   if (inExtension) return;
 
   window.chrome = window.chrome || {};

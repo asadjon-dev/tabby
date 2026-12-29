@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Tabby \u2014 New Tab Backgrounds",
+  "name": "Tabby — New Tab Backgrounds",
   "version": "1.7.0",
   "description": "Make every new tab yours with a photo or video background.",
   "icons": {
@@ -10,14 +10,25 @@
     "128": "icons/icon128.png"
   },
   "permissions": [
-    "favicon",
     "unlimitedStorage",
     "storage"
   ],
   "chrome_url_overrides": {
     "newtab": "newtab.html"
   },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "tabby@asadjon.dev",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "locationInfo",
+          "browsingActivity"
+        ]
+      }
+    }
+  },
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'; connect-src https://raw.githubusercontent.com https://api.github.com https://api.open-meteo.com https://geocoding-api.open-meteo.com; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self' blob: data:"
+    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'; connect-src https://raw.githubusercontent.com https://api.github.com https://api.open-meteo.com https://geocoding-api.open-meteo.com; img-src 'self' blob: data: https://icons.duckduckgo.com; media-src 'self' blob:; font-src 'self' blob: data:"
   }
 }

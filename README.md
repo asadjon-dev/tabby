@@ -2,7 +2,7 @@
 
 # Tabby
 
-A new tab page for Chrome, Edge and other Chromium browsers. Put your own photo or video behind your tabs, and add widgets like a clock, notes and search.
+A new tab page for Chrome, Edge, other Chromium browsers and Firefox. Put your own photo or video behind your tabs, and add widgets like a clock, notes and search.
 
 ## Features
 
@@ -23,6 +23,15 @@ A new tab page for Chrome, Edge and other Chromium browsers. Put your own photo 
 
 If the download link does not work yet, use the green **Code** button → **Download ZIP** on this page instead.
 
+### Firefox
+
+1. Download and unzip `tabby.zip` as above
+2. Open `about:debugging#/runtime/this-firefox`
+3. Click **Load Temporary Add-on** and pick `manifest.json` inside the folder
+4. Open a new tab
+
+A temporary add-on is removed when Firefox closes. For a permanent install, upload the zip to [addons.mozilla.org](https://addons.mozilla.org/developers/).
+
 ## Video guide
 
 [![Watch the install guide](https://img.youtube.com/vi/HIBwMWksrTg/maxresdefault.jpg)](https://www.youtube.com/watch?v=HIBwMWksrTg)
@@ -36,7 +45,7 @@ If the download link does not work yet, use the green **Code** button → **Down
 
 ## Privacy
 
-Tabby saves your data on your computer. Tabby sends data in only two cases: the Weather widget asks [Open-Meteo](https://open-meteo.com) for a forecast, and Tabby asks GitHub if a newer version exists. See [PRIVACY.md](PRIVACY.md).
+Tabby saves your data on your computer. Tabby sends data in only three cases: the Weather widget asks [Open-Meteo](https://open-meteo.com) for a forecast, Tabby asks GitHub if a newer version exists, and site icons come from DuckDuckGo (icons.duckduckgo.com) when "Show site icons" is on. See [PRIVACY.md](PRIVACY.md).
 
 ## Contributing
 

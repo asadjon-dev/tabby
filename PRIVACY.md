@@ -11,7 +11,7 @@ Tabby does not collect your data. It does not sell or share your data. Tabby has
 ## Sync is off by default
 
 - Sync is off until you turn it on in Settings → Sync.
-- With Sync on, Tabby copies a small set of choices to the sync space of your browser account, for example a Google account signed in to Chrome. The choices are: your three colors, your themes, your font choice, your language, your widget layout, the site icon switch and the auto-hide switch.
+- With Sync on, Tabby copies a small set of choices to the sync space of your browser account, for example a Google account signed in to Chrome or a Mozilla account signed in to Firefox. The choices are: your three colors, your themes, your font choice, your language, your widget layout, the site icon switch and the auto-hide switch.
 - That space belongs to your browser. It does not belong to Tabby.
 - Another computer signed in to the same account gets the same choices.
 - Tabby never copies your wallpaper or your font file.
@@ -19,16 +19,16 @@ Tabby does not collect your data. It does not sell or share your data. Tabby has
 
 ## Network requests
 
-Tabby makes only two kinds of request:
+Tabby makes only three kinds of request:
 
 - **Weather.** If you add the weather widget, Tabby sends the city name you search for and that city's coordinates to Open-Meteo (open-meteo.com) to get the forecast. Tabby sends no account and no ID.
 - **Update check.** Tabby asks GitHub (api.github.com, and raw.githubusercontent.com as a fallback) for the latest Tabby release. Tabby does this to tell you that a newer version exists. It sends no personal data and no ID.
+- **Site icons.** If "Show site icons" is on, Tabby asks DuckDuckGo (icons.duckduckgo.com) for the icon of each saved site. It sends only the site name (for example youtube.com), with no account and no ID. Turn the switch off in Settings to stop these requests.
 
 ## Browser permissions
 
-Tabby asks for three permissions:
+Tabby asks for two permissions:
 
-- **favicon:** shows the icons of your saved sites from the icons your browser already has. You can turn this off in Settings → Site icons.
 - **storage:** saves your settings.
 - **unlimitedStorage:** lets Tabby save a large video wallpaper.
 

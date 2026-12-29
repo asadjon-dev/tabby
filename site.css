@@ -268,7 +268,6 @@ h1, h2, h3, p { margin-top: 0; }
   cursor: pointer;
   transition: background-color 0.15s;
 }
-.download-caret:hover, .download-menu.open .download-caret { background: var(--accent-hover); }
 .download-caret svg { width: 18px; height: 18px; transition: transform 0.15s; }
 .download-menu:hover .download-caret svg, .download-menu.open .download-caret svg { transform: rotate(180deg); }
 .download-options {
@@ -326,6 +325,8 @@ h1, h2, h3, p { margin-top: 0; }
   color: var(--ink-soft);
 }
 .hero-actions {
+  position: relative;
+  z-index: 3;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;

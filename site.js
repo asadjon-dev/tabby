@@ -143,6 +143,15 @@
   });
   document.addEventListener('keydown', event => { if (event.key === 'Escape') closeDownloads(); });
 
+  // Chrome download links also scroll down to the Install in a minute steps.
+  // The link still downloads tabby.zip. Firefox links do nothing extra.
+  document.querySelectorAll('.download-menu a[href*="tabby.zip"]').forEach(link => {
+    link.addEventListener('click', () => {
+      closeDownloads();
+      document.getElementById('download')?.scrollIntoView({ behavior: 'smooth' });
+    });
+  });
+
   // Copy buttons for the extension addresses in the install steps.
   const copyText = async text => {
     if (navigator.clipboard && navigator.clipboard.writeText) {
